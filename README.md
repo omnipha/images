@@ -42,6 +42,10 @@ All remain `unreleased` in `ports`. Builder's noninteractive CI mode is still bl
 (see [builder#1](https://github.com/omnipha/builder/issues/1)). A green
 "Validate image definitions" workflow does **not** make an image.
 
+For local experimental userspace bring-up (not a builder CI build or flashable
+release artifact), see
+[samsung-beyond2lte Debian trixie nspawn guide](devices/samsung-beyond2lte/README.md).
+
 ## License
 MIT for build definitions; future produced images may combine GPL and device firmware obtained
 by the user under its own licensing; no firmware is distributed in this repo.
