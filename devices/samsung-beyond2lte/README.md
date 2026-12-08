@@ -10,7 +10,8 @@ running Nura system on Galaxy S10+ (`beyond2lte`, host `mb007`), tracked in
 > beside Nura. It is **not** a flashable image, **not** an `omnipha/builder`
 > artifact, and **not** a release. Historical Nura measurements and `/boot`
 > loader configuration remain untouched. Mobile interface packages (`deck`,
-> `keel`, `rudder`) are out of scope here.
+> `keel`, `rudder`) are out of scope for the base rootfs setup here; for the
+> headless UI session on this rootfs, see [headless-session.md](headless-session.md).
 
 ## Host baseline
 
