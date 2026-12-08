@@ -6,6 +6,10 @@ no public Omnipha image artifacts yet.** GitHub Actions currently validates
 these definitions only; it does not build or publish images. The canonical
 availability status is in [ports/DEVICES.md](https://github.com/omnipha/ports/blob/main/DEVICES.md).
 
+## Debian direction
+
+The target base for Omnipha images is **Debian**. The definitions here still list Alpine/postmarketOS-style package names (`device-*`, `openssh`, `linux-postmarketos-*`) and are validated against `ports` APKBUILDs. That is the **old transitional Alpine/postmarketOS path**. No Debian image definition, package set or build exists yet. The builder is a pmbootstrap fork and pmbootstrap cannot build Debian, so a Debian build path in [omnipha/builder](https://github.com/omnipha/builder) is still open. Historical measurements and device evidence are not rewritten.
+
 ## Mobile interface stack
 
 Omnipha's own mobile interface source projects are:

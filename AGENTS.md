@@ -13,5 +13,10 @@ Purpose: per-device experimental image definitions + validation-only CI; no publ
 - Builder CI mode is not implemented; never claim that a green validation workflow created a rootfs or boot image.
 - Never commit SSH private keys, firmware blobs or device dumps. Refer to BUILD-MANIFEST.md for required pinned inputs and output checksums.
 
+## Debian direction
+- Target base is Debian. Current `image.yaml` package lists and the APKBUILD check in `tools/check-image.py` are the old transitional Alpine/postmarketOS path.
+- Do not claim a Debian image, package or build. pmbootstrap (builder) cannot build Debian; the Debian build path is open.
+- Do not rewrite historical measurements or device evidence.
+
 ## Facts
 - First target: xiaomi-laurel, profile server, kernel omnipha/linux-sm61x5 branch omnipha.
