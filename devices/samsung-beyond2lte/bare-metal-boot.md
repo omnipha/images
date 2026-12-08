@@ -1,6 +1,6 @@
 # samsung-beyond2lte: Debian trixie bare-metal boot (#11)
 
-Status: **Boot #2 completed `T+180s` stability, WLAN SSH, and touch probe (`keel` + `deck` + `rudder`); persistent menu entry + non-failsafe config staged for boot #3** — tracked in
+Status: **Boot #3 completed persistent non-failsafe bare-metal verification: 12 min stable (`T+660s`), `keel` (`greetd`) + `deck` (`phosh`) + `rudder` (`phosh-osk-stevia`) on `DSI-1`, Mali-G76 (Panfrost) GLES2, synthetic `uinput` touch (`GDK_TOUCH_BEGIN`/`GDK_TOUCH_END`/`BUTTON_CLICKED`), `kgx` launched, clean return to Nura** — tracked in
 [omnipha/images#11](https://github.com/omnipha/images/issues/11).
 
 > [!NOTE]
@@ -147,26 +147,81 @@ fail-safe timer):
 
 ![Debian trixie bare-metal boot #2 showing Touch Event Received and rudder OSK](bare-metal-touch-osk.png)
 
-## 6. Persistent menu & non-failsafe configuration staged for boot #3
+## 6. Persistent menu & non-failsafe configuration (boot #3, 2026-12-08 21:36–21:48 UTC)
 
 Per updated direction (`2026-12-08 21:25`) to keep `debian-s10.conf` in the boot
 menu as a usable Debian system rather than a short one-shot test:
 
 - **Persistent menu entry:** Kept `/boot/loader/entries/debian-s10.conf` in the
-  menu (title updated to `S10 Debian trixie arm64 (7.2.0-rc2-gc08cce262d6c)`).
-  `/boot/loader/loader.conf` stays default on Nura (`pmos-s10-prod-c08cce262.conf`);
-  `safemode.conf` and its kernel/initramfs/DTB remain untouched.
+  `systemd-boot` menu with title `S10 Debian trixie arm64 (7.2.0-rc2-gc08cce262d6c)`
+  (4 menu entries total: `pmos-s10-prod-c08cce262.conf` default, `pmos-mb007.conf`,
+  `debian-s10.conf`, and untouched `safemode.conf`). `/boot/loader/loader.conf`,
+  `safemode.conf`, and Nura's kernel/initramfs/DTB remain untouched.
 - **Fail-safe removed; hardware watchdog kept:** Removed
-  `debian-s10-failsafe.timer` / `debian-s10-failsafe.service` so Debian is not
-  rebooted every 10 minutes during active use, relying on `S3C2410 Watchdog`
-  (`/dev/watchdog0`, `RuntimeWatchdogSec=60s`) for hang recovery.
-- **Userspace completeness:** Installed `upower` (battery status in `deck`),
-  `systemd-timesyncd` (NTP clock sync), and `gnome-console` (`kgx` terminal app);
-  disabled suspend/sound-event triggers (`logind.conf.d/90-beyond2lte.conf`,
-  `enable-suspend=false`, `auto-maximize=true`, `event-sounds=false`).
-- **One-time boot #3 verification:** Staged self-disabling `debian-s10-verify`
-  to verify `upower`, `systemd-timesyncd`, `kgx`, touch + OSK, and `T+660s`
-  (>11 min) stability past the previous fail-safe window, then return to Nura.
+  `debian-s10-failsafe.timer`, `debian-s10-failsafe.service`,
+  `timers.target.wants/debian-s10-failsafe.timer`, and
+  `/usr/local/sbin/debian-s10-failsafe-reboot` so Debian stays booted during active
+  use, relying on `S3C2410 Watchdog` (`/dev/watchdog0`, `RuntimeWatchdogSec=60s`)
+  for hang recovery.
+- **Userspace completeness & permissions:** Installed `upower` (battery status in
+  `deck`), `systemd-timesyncd` (NTP clock sync), and `gnome-console` (`kgx`
+  terminal app); disabled suspend/hibernate triggers
+  (`/etc/systemd/logind.conf.d/90-beyond2lte.conf`, `enable-suspend=false`,
+  `favorites=['org.gnome.Console.desktop']`, `auto-maximize=true`,
+  `event-sounds=false`); fixed `0644` permissions on `81-beyond2lte-sx9330.rules`
+  and `90-beyond2lte-touchscreen.rules`.
+- **Self-disabling one-time boot #3 verification:** Staged
+  `debian-s10-verify.service`, which disabled itself immediately on first run
+  (removing its `graphical.target.wants/` link) so subsequent boots of
+  `debian-s10.conf` remain in Debian without running automated probes or rebooting.
+
+### Measured result — test boot #3
+
+Boot #3 passed the full `T+660s` (`12 min` uptime) persistent non-failsafe
+verification (`STATUS: DONE` at `2026-12-08T21:48:09Z`):
+
+- **Identity & `systemd`:** `PRETTY_NAME="Debian GNU/Linux 13 (trixie)"`,
+  `DEBIAN_VERSION_FULL=13.8`, kernel `7.2.0-rc2-gc08cce262d6c`, hostname
+  `debian-s10`; `systemd` state `running`, `0` failed units (`0 loaded units listed`),
+  `journalctl -b -p err` empty (`-- No entries --`).
+- **Display, GPU & UI stack (`keel` + `deck` + `rudder`):** DRM output `DSI-1`
+  at `1440x3040` @ `60 Hz`, scale `3.0`. `phoc` (`PID 6004`, `202588` -> `219832` KiB
+  RSS), `phosh -U` (`PID 6027`, `153196` -> `155540` KiB RSS), and
+  `phosh-osk-stevia --allow-replacement` (`PID 6028`, `65036` -> `65612` KiB RSS)
+  ran via `greetd` (`vt 7`, `libseat` `logind` backend) smoothly through `T+660s`
+  (`12 min` uptime). GPU `Mali-G76 (Panfrost)` initialized with Mesa GLES2 renderer
+  (`OpenGL ES 3.1 Mesa 25.0.7-2+deb13u1`, `/dev/dri/card1` and `/dev/dri/renderD128`).
+- **Touch & OSK probe (synthetic `uinput`):** `s6sy761` (`/dev/input/event1`,
+  `ID_INPUT_TOUCHSCREEN=1`, `LIBINPUT_CALIBRATION_MATRIX=1 0 0 0 1 0`,
+  `WL_OUTPUT=DSI-1`) and `omnipha-uinput-touch-probe` (`/dev/input/event5`, opened
+  by `phoc`) delivered `GDK_TOUCH_BEGIN`, `GDK_TOUCH_END`, and `BUTTON_CLICKED`
+  (`Touch Event Received!`) while `phosh-osk-stevia` rendered on screen. Note:
+  only synthetic `uinput` touch injection was tested during the automated check;
+  physical human finger input on the touchscreen panel was not measured.
+- **`kgx`, `upower` & `systemd-timesyncd`:** `gnome-console` (`kgx`, `PID 6431`,
+  `156000` KiB RSS) launched cleanly with the `rudder` terminal layout. `upower`
+  reported `max170xx_battery` (`97%`, `fully-charged`) and `max77705-usbc` online;
+  `systemd-timesyncd` was active (`NTP service: active`).
+- **Network, SSH & Watchdog:** `wlp1s0:wifi:connected`, `sshd` listening on `:22`
+  with key-only authentication (`PasswordAuthentication no`,
+  `AuthenticationMethods publickey`, `PermitRootLogin no`). `S3C2410 Watchdog`
+  (`/dev/watchdog0`, `RuntimeWatchdogSec=60s`) active.
+- **Fail-safe removal & return to Nura:** Verified `debian-s10-failsafe.timer` and
+  `/usr/local/sbin/debian-s10-failsafe-reboot` absent, and `debian-s10-verify.service`
+  removed from `graphical.target.wants/`. After rebooting back to Nura (`mb007`):
+  `uname -r` = `7.2.0-rc2-gc08cce262d6c`, `systemctl --failed` = `0` failed units,
+  `/boot/ubootefi.var` byte-identical to `/boot/ubootefi.var.orig` (one-shot
+  consumed), `/boot` usage `12%` (`248.7M / 2.0G`), and `debian-s10.conf` preserved
+  in `/boot/loader/entries/` with `pmos-s10-prod-c08cce262.conf` as default and
+  `safemode.conf` untouched.
+
+![Debian trixie bare-metal boot #3 initial deck overview with upower battery and Console favorite](bare-metal-boot3-overview.png)
+
+![Debian trixie bare-metal boot #3 showing synthetic Touch Event Received and rudder OSK](bare-metal-boot3-touch-osk.png)
+
+![Debian trixie bare-metal boot #3 showing kgx Console and rudder terminal OSK](bare-metal-boot3-console.png)
+
+![Debian trixie bare-metal boot #3 at T+660s stability check](bare-metal-boot3-stable.png)
 
 ## 7. Remaining out-of-scope gaps
 
@@ -177,3 +232,4 @@ Not implemented or verified in this issue:
 - Modem / cellular
 - Sensors
 - Suspend / resume
+- Physical human finger touch (only synthetic `uinput` touch injection was verified)
