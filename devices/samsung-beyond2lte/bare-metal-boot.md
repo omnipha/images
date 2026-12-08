@@ -1,6 +1,6 @@
 # samsung-beyond2lte: Debian trixie bare-metal one-shot boot (#11)
 
-Status: **Staged for one-shot test boot #1 (not yet booted)** — tracked in
+Status: **Test boot #1 succeeded on `DSI-1` (fail-safe returned to Nura); test boot #2 staged** — tracked in
 [omnipha/images#11](https://github.com/omnipha/images/issues/11).
 
 > [!NOTE]
@@ -67,3 +67,79 @@ Rationale (smallest reversible change without repartitioning or risking Nura):
   injected via `LoaderEntryOneShot` in `/boot/ubootefi.var` (with backup at
   `/boot/ubootefi.var.orig`), which `systemd-boot` consumes on boot so any
   subsequent reboot returns to the untouched Nura default.
+
+## 4. Measured result — test boot #1 (2026-12-08 20:38–20:46 UTC)
+
+The one-shot `debian-s10.conf` entry booted `/var/lib/machines/debian-s10` on
+the real display (`DSI-1`) via `/boot/initramfs-debian-s10-fw` with
+`pmos_rootsubdir=var/lib/machines/debian-s10`:
+
+- **System & systemd:** `Debian GNU/Linux 13 (trixie)` (`DEBIAN_VERSION_FULL=13.8`),
+  kernel `7.2.0-rc2-gc08cce262d6c`, hostname `debian-s10`; `systemd` state
+  `running`, `0` failed units.
+- **Display & GPU:** DRM output `DSI-1` enabled at `1440x3040` @ `60 Hz`
+  (preferred and current, scale `3.0`); `/dev/dri/card0`, `/dev/dri/card1`, and
+  `/dev/dri/renderD128` present; `panfrost` `1.6.0` initialized on `18500000.gpu`
+  (`mali-g76`, id `0x7211`).
+- **UI stack (`keel` + `deck` + `rudder`):** `greetd` active on `vt 7` with a
+  `debian` (`uid 1000`) session running `phoc -v -S --no-xwayland` (PID `5923`,
+  `204000` KiB RSS), `phosh -U` (PID `5937`, `152624` KiB RSS), and
+  `phosh-osk-stevia --allow-replacement` (PID `5938`, `65280` KiB RSS).
+- **Touch & synthetic probe:** `s6sy761` (`i2c-0` `0-0048`) probed as `input1`
+  (`/dev/input/event1`, tagged `ID_INPUT_TOUCHSCREEN=1`, `WL_OUTPUT=DSI-1`).
+  The GTK3 touch probe window (`omnipha-uinput-touch-probe`) logged `started`
+  and `READY`, and `phosh-osk-stevia` opened via D-Bus (`SetVisible b true`),
+  though no `TOUCH_EVENT` was recorded by the GTK probe window.
+- **Watchdog:** `S3C2410 Watchdog` (`10050000.watchdog`, `/dev/watchdog0`),
+  `timeout: 60` s, `state: active`, managed by `systemd` (`RuntimeWatchdogSec=60s`).
+- **SSH & network:** `sshd` listened on port `22` (`0.0.0.0:22` and `[::]:22`)
+  with key-only authentication enforced (`PasswordAuthentication no`,
+  `KbdInteractiveAuthentication no`, `AuthenticationMethods publickey`,
+  `PermitRootLogin no`). During boot #1, `usb0` was up with `NO-CARRIER` (no
+  USB host attached) and `wlp1s0` (renamed from `wlan0`) remained `disconnected`
+  because the NetworkManager Wi-Fi profile was pinned to `interface-name=wlan0`.
+- **Screenshots:** Captured [bare-metal-boot.png](bare-metal-boot.png) (initial
+  `deck` overview on `DSI-1`) and [bare-metal-touch-osk.png](bare-metal-touch-osk.png)
+  (`Omnipha Debian Touch Probe` window with `rudder` QWERTY OSK visible).
+- **Fail-safe & incomplete stability interval:** Because no SSH confirmation
+  path was reachable during boot #1, `/run/debian-s10-confirmed` was not
+  created. `mb007-udc-rebind.service` (`Type=oneshot`) also waited `~280` s for
+  USB gadget enumeration before `debian-s10-verify.service` started at `20:43:50Z`,
+  so `debian-s10-failsafe.timer` (`OnBootSec=8min`) fired at `20:46:29Z` (~21 s
+  before the `T+180s` stability check finished). As a result, `screen-3-stable.png`,
+  `STATUS`, and the `journalctl -p err` section in `report.txt` were not written
+  in boot #1.
+- **Return to Nura:** The fail-safe rebooted cleanly back to Nura (`mb007`) on
+  kernel `7.2.0-rc2-gc08cce262d6c` with `0` failed systemd units, `/boot` at
+  `12%` (`248.7M / 2.0G`), empty `pstore`, and `/boot/ubootefi.var` byte-identical
+  to `/boot/ubootefi.var.orig` (one-shot consumed, Nura default preserved).
+
+![Debian trixie bare-metal boot #1 on DSI-1 showing deck overview](bare-metal-boot.png)
+
+![Debian trixie bare-metal boot #1 showing touch probe window and rudder OSK](bare-metal-touch-osk.png)
+
+## 5. Remediation staged for test boot #2 (2 of max 3)
+
+To allow WLAN SSH reachability and complete the `T+180s` stability check,
+`journalctl -p err`, and `STATUS` capture:
+
+- Removed `interface-name=wlan0` from the Debian NetworkManager Wi-Fi profile so
+  `wlp1s0` associates on boot.
+- Changed `mb007-udc-rebind.service` from `Type=oneshot` to `Type=simple` so
+  waiting on USB host attachment does not delay `graphical.target` or
+  `debian-s10-verify.service`.
+- Increased `debian-s10-failsafe.timer` from `OnBootSec=8min` to
+  `OnBootSec=10min` (within the 15-minute maximum).
+- Added `omnipha-uinput-touch-probe` to `99-beyond2lte-touch-output.rules`,
+  captured `/tmp/phoc.log` in `omnipha-ui-session`, and waited for `udevadm
+  settle` / `phoc` FD open before injecting the synthetic tap.
+
+## 6. Remaining out-of-scope gaps
+
+Not implemented or verified in this issue:
+
+- Audio
+- Camera
+- Modem / cellular
+- Sensors
+- Suspend / resume
