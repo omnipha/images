@@ -7,6 +7,7 @@ Purpose: per-device experimental image definitions + validation-only CI; no publ
 - `.github/workflows/` — validation-only workflow (one matrix job per device); no build or upload
 
 ## Conventions
+- Mobile interface work uses omnipha/deck, omnipha/keel and omnipha/rudder. Do not treat an older Phosh mention in device evidence as this stack already being installed.
 - Adding a device here requires a `device.yaml` in omnipha/ports first.
 - No tag can be treated as a release until `BUILD-MANIFEST.md` and the ports release evidence gate are fulfilled; never flash from partition metadata.
 - Builder CI mode is not implemented; never claim that a green validation workflow created a rootfs or boot image.

@@ -7,6 +7,20 @@ these definitions only; it does not build or publish images. The canonical
 availability status is in [ports/DEVICES.md](https://github.com/omnipha/ports/blob/main/DEVICES.md).
 
 ## Profiles
+- `console-ui` uses deck, keel and rudder as the target interface sources. Weston remains a separate fallback where a device record says so.
+
+
+## Mobile interface stack
+
+Omnipha's own mobile interface source projects are:
+
+- [deck](https://github.com/omnipha/deck) — shell, fork of Phosh v0.59.0
+- [keel](https://github.com/omnipha/keel) — Wayland compositor, fork of Phoc v0.59.0
+- [rudder](https://github.com/omnipha/rudder) — on-screen keyboard, fork of Stevia v0.59.0
+
+These are the sources for future mobile interface work. Existing device records that mention Phosh, Phoc or Stevia describe software that was actually tested or installed; they are not renamed by these repositories. Binary, package and session names in deck, keel and rudder are still the upstream names until a coordinated rename exists.
+
+
 - `server` — headless: sshd (key-only), no lockscreen, no UI. Minimal attack surface.
 - `agent-host` — server + container runtime + Node/Python toolchains (Claude Code, Codex, OpenClaw, Hermes ready)
 - `console-ui` — server + console UI on the phone display (Weston/Phosh without lockscreen)
