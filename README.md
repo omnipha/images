@@ -6,10 +6,6 @@ no public Omnipha image artifacts yet.** GitHub Actions currently validates
 these definitions only; it does not build or publish images. The canonical
 availability status is in [ports/DEVICES.md](https://github.com/omnipha/ports/blob/main/DEVICES.md).
 
-## Profiles
-- `console-ui` uses deck, keel and rudder as the target interface sources. Weston remains a separate fallback where a device record says so.
-
-
 ## Mobile interface stack
 
 Omnipha's own mobile interface source projects are:
@@ -23,7 +19,7 @@ These are the sources for future mobile interface work. Existing device records 
 
 - `server` — headless: sshd (key-only), no lockscreen, no UI. Minimal attack surface.
 - `agent-host` — server + container runtime + Node/Python toolchains (Claude Code, Codex, OpenClaw, Hermes ready)
-- `console-ui` — server + console UI on the phone display (Weston/Phosh without lockscreen)
+- `console-ui` — server + console UI on the phone display. Target sources are deck, keel and rudder. Weston remains a separate fallback where a device record says so. Recorded Phosh results are upstream software, not this stack.
 
 ## Releases and provenance
 
