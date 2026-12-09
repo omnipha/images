@@ -28,12 +28,15 @@ Installed on Debian `trixie` (`arm64`) with `--no-install-recommends`:
 ```sh
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
   evince gnome-calendar gnome-contacts gnome-weather gnome-maps \
-  gnome-software dconf-cli wl-clipboard
+  gnome-software gnome-calls chatty dconf-cli wl-clipboard \
+  libxkbcommon-x11-0/trixie-backports
 ```
 
 - `gnome-software` + `gnome-software-plugin-deb` + `packagekit` provide GUI app discovery and OS updates alongside `unattended-upgrades`.
+- [apt/61beyond2lte-appstream-icons](apt/61beyond2lte-appstream-icons) (`/etc/apt/apt.conf.d/61beyond2lte-appstream-icons`) enables `DEP-11-icons-large` (`128x128`), `DEP-11-icons-hidpi` (`64x64@2`), and `DEP-11-icons-large-hidpi` (`128x128@2`) so `gnome-software` has local `128x128` icons for Featured apps on the `scale=3` HiDPI display without remote `appstream.debian.org` 404 failures.
+- [polkit/49-beyond2lte-packagekit.rules](polkit/49-beyond2lte-packagekit.rules) (`/etc/polkit-1/rules.d/49-beyond2lte-packagekit.rules`) authorizes PackageKit repository refresh and package install/remove/upgrade actions for `debian` in `sudo` (needed because `debian` has a locked password `L` and `gnome-software`'s `packagekit` plugin runs in the systemd user session).
 - `appstream` metadata cache refreshed cleanly (`Metadata cache was updated successfully`).
-- `libspa-0.2-libcamera` (`1.4.2-1`) installed (`--no-install-recommends`) so `wireplumber` initializes `libcamera v0.4.0` without missing `api.libcamera.enum.manager` SPA warnings.
+- `libspa-0.2-libcamera` (`1.4.2-1`) and `libcamera-ipa` (`0.4.0-7`) installed (`--no-install-recommends`) so `wireplumber` initializes `libcamera v0.4.0` without `No IPA found` or missing `api.libcamera.enum.manager` SPA warnings.
 
 ## 3. Session Drop-In Permissions, Quick Settings & Lockscreen
 
@@ -125,3 +128,15 @@ Verified live on `mb007` (`7.2.0-rc2-g8701d290901f`, `omnipha/linux-samsung-s10-
   - `s10-cp-bringup.service` (`active (exited)`) booted the CP (`CP_CONFIGURATION=00000001`, `CP_STATUS=00000001`, `ISSR1=000000c1`), initialized the 12-channel SBD link, loaded `s10-modem-tty.ko` (`/dev/ttyCP0`, `/dev/ttyCP1`, `rmnet0`, `/dev/s10modem-{at0,at1,evt,net0}`), and started `s10modemd.py` (`AT+CSCS?`/`AT+CSCS=` supported).
   - `ModemManager` (`1.24.0`) loaded plugin `s10` and registered `/org/freedesktop/ModemManager1/Modem/0 [Samsung] SM-G975F` (`firmware revision: G975FXXSGHWC2`, `primary port: ttyCP0`, `ports: rmnet0 (net), ttyCP0 (at)`, `state: failed`, `failed reason: sim-missing`, `power state: on` — no SIM inserted).
   - Verified `systemctl restart s10-cp-bringup.service` idempotency, empty `journalctl -b -p err`, untouched `/boot/ubootefi.var` (`c9e9d904eae5f593dbe5621390ccee12`) and `safemode.conf` (`51fb0408a791aa6c96e8a050e6105fbd`), and `wpctl` `0.59 [MUTED]`.
+
+## 12. `gnome-software` Featured Apps, PackageKit Auth, `libcamera-ipa`, and Phone Apps (`2026-12-09`)
+
+- **`gnome-software` HiDPI icons & PackageKit authorization**:
+  - Installed [apt/61beyond2lte-appstream-icons](apt/61beyond2lte-appstream-icons) to `/etc/apt/apt.conf.d/61beyond2lte-appstream-icons` (`0644`), ran `apt-get update` (`trixie/main Icons (128x128)` `[11.4 MB]`), and refreshed `appstreamcli refresh --source=os --force`.
+  - Installed [polkit/49-beyond2lte-packagekit.rules](polkit/49-beyond2lte-packagekit.rules) to `/etc/polkit-1/rules.d/49-beyond2lte-packagekit.rules` (`0644`), reloaded `polkit.service`, and restarted `packagekit.service` so `packagekitd` retains the `128x128` DEP-11 index target across `refresh-cache`.
+  - Verified live on `mb007`: `PackageKit` `refresh-cache` succeeded for `uid 1000` (`0` `Failed to obtain authentication` errors), `/var/lib/swcatalog/icons/debian-trixie-main/128x128` persisted across refreshes, and `grim` screenshots of `gnome-software` confirmed the Featured carousel (`Dialect` + 5 tiles) and category grid (`Create`, `Work`, `Play`, `Socialize`, `Learn`, `Develop`) render with `128x128` icons (note: Debian DEP-11 does not ship `Curation` or `<releases>` metadata, so `curated` and `recent` sections stay hidden by design).
+- **Camera IPA & Core Phone Apps (`gnome-calls`, `chatty`)**:
+  - Installed `libcamera-ipa` (`0.4.0-7`); restarted `wireplumber.service` and verified `libcamera v0.4.0` initializes with `0` `No IPA found in '/usr/lib/aarch64-linux-gnu/libcamera'` warnings.
+  - Installed `gnome-calls` (`48.2-1`), `chatty` (`0.8.7-2`), and `libxkbcommon-x11-0` (`1.13.1-1~bpo13+1`).
+  - Updated [kiosk-session/omnipha-ui-session](kiosk-session/omnipha-ui-session) (`/usr/local/libexec/omnipha-ui-session`) to include `org.gnome.Calls.desktop` and `sm.puri.Chatty.desktop` in `mobi.phosh.shell favorites` and to mask `org.gnome.SettingsDaemon.UsbProtection.service` when `usbguard` is absent (`gsd-usb-protect` `org.usbguard1` warning eliminated).
+  - Restarted `greetd` and verified `calls-daemon.service`, `deck.service`, `rudder.service`, `wireplumber.service` all `active`, `0` failed system/user units, `@DEFAULT_AUDIO_SINK@` `Volume: 0.59 [MUTED]`, and `grim` screenshots of `gnome-calls` and `chatty` rendering cleanly on `DSI-1`. Note: actual cellular voice call and SMS send/receive remain unmeasured until a SIM is inserted.
