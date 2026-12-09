@@ -3,9 +3,9 @@ set -eu
 
 export WLR_BACKENDS=drm,libinput
 export XDG_CURRENT_DESKTOP=Phosh:GNOME
-export XDG_SESSION_DESKTOP=phosh
+export XDG_SESSION_DESKTOP=deck
 export XDG_SESSION_TYPE=wayland
-export GDMSESSION=phosh
+export GDMSESSION=deck
 export XDG_DATA_DIRS="/usr/local/share:/usr/share${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
 export QT_QPA_PLATFORM=wayland
 export QT_QUICK_CONTROLS_MOBILE=true
@@ -13,6 +13,18 @@ export MOZ_ENABLE_WAYLAND=1
 
 RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 export XDG_RUNTIME_DIR="$RUNTIME_DIR"
+
+# Mask redundant XDG autostart entries when systemd user gnome-keyring-daemon is enabled,
+# avoiding duplicate daemon launches that exit immediately and fail transient systemd scopes.
+CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
+if command -v systemctl >/dev/null 2>&1 && systemctl --user is-enabled gnome-keyring-daemon.service >/dev/null 2>&1; then
+    mkdir -p "$CONFIG_HOME/autostart"
+    for desktop in gnome-keyring-pkcs11.desktop gnome-keyring-secrets.desktop gnome-keyring-ssh.desktop; do
+        if [ -r "/etc/xdg/autostart/$desktop" ]; then
+            { cat "/etc/xdg/autostart/$desktop"; printf '\nHidden=true\n'; } > "$CONFIG_HOME/autostart/$desktop"
+        fi
+    done
+fi
 
 if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
     i=0
@@ -42,6 +54,13 @@ if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
     gsettings set org.gnome.desktop.sound input-feedback-sounds false 2>/dev/null || true
     gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark' 2>/dev/null || true
     gsettings set org.gnome.desktop.interface show-battery-percentage true 2>/dev/null || true
+    if [ -r /usr/share/backgrounds/gnome/adwaita-l.jpg ]; then
+        gsettings set org.gnome.desktop.background picture-uri 'file:///usr/share/backgrounds/gnome/adwaita-l.jpg' 2>/dev/null || true
+    fi
+    if [ -r /usr/share/backgrounds/gnome/adwaita-d.jpg ]; then
+        gsettings set org.gnome.desktop.background picture-uri-dark 'file:///usr/share/backgrounds/gnome/adwaita-d.jpg' 2>/dev/null || true
+        gsettings set org.gnome.desktop.screensaver picture-uri 'file:///usr/share/backgrounds/gnome/adwaita-d.jpg' 2>/dev/null || true
+    fi
     gsettings set org.gnome.settings-daemon.plugins.power ambient-enabled false 2>/dev/null || true
     gsettings set org.gnome.settings-daemon.plugins.power power-button-action 'nothing' 2>/dev/null || true
     gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type 'nothing' 2>/dev/null || true
@@ -54,31 +73,37 @@ fi
 
 rm -f "$RUNTIME_DIR/wayland-0" "$RUNTIME_DIR/wayland-0.lock" 2>/dev/null || true
 
-if command -v gnome-session >/dev/null 2>&1 && [ -r /usr/local/share/gnome-session/sessions/phosh.session ]; then
+KEEL_BIN="/usr/local/bin/keel"
+[ -x "$KEEL_BIN" ] || KEEL_BIN="/usr/local/bin/phoc"
+
+KEEL_INI="/usr/local/share/deck/keel.ini"
+[ -r "$KEEL_INI" ] || KEEL_INI="/usr/local/share/phosh/phoc.ini"
+
+if command -v gnome-session >/dev/null 2>&1 && [ -r /usr/local/share/gnome-session/sessions/deck.session ]; then
     if command -v systemctl >/dev/null 2>&1; then
         systemctl --user reset-failed 2>/dev/null || true
     fi
-    exec /usr/local/bin/phoc -v -S --no-xwayland -C /usr/local/share/phosh/phoc.ini -E "gnome-session --session=phosh" > /tmp/phoc.log 2>&1
+    exec "$KEEL_BIN" -v -S --no-xwayland -C "$KEEL_INI" -E "gnome-session --session=deck" > /tmp/keel.log 2>&1
 fi
 
-PHOC_PID=""
-PHOSH_PID=""
-OSK_PID=""
+KEEL_PID=""
+DECK_PID=""
+RUDDER_PID=""
 
 cleanup() {
-    for p in "$OSK_PID" "$PHOSH_PID" "$PHOC_PID"; do
+    for p in "$RUDDER_PID" "$DECK_PID" "$KEEL_PID"; do
         [ -n "$p" ] && kill "$p" 2>/dev/null || true
     done
 }
 trap cleanup EXIT INT TERM HUP
 
-/usr/local/bin/phoc -v -S --no-xwayland -C /usr/local/share/phosh/phoc.ini > /tmp/phoc.log 2>&1 &
-PHOC_PID=$!
+"$KEEL_BIN" -v -S --no-xwayland -C "$KEEL_INI" > /tmp/keel.log 2>&1 &
+KEEL_PID=$!
 
 i=0
 while [ ! -S "$RUNTIME_DIR/wayland-0" ] && [ "$i" -lt 75 ]; do
-    if ! kill -0 "$PHOC_PID" 2>/dev/null; then
-        echo "keel (phoc) exited before creating wayland-0" >&2
+    if ! kill -0 "$KEEL_PID" 2>/dev/null; then
+        echo "keel exited before creating wayland-0" >&2
         exit 1
     fi
     sleep 0.2
@@ -92,10 +117,10 @@ fi
 
 export WAYLAND_DISPLAY=wayland-0
 
-/usr/local/libexec/phosh -U &
-PHOSH_PID=$!
+/usr/local/libexec/deck -U &
+DECK_PID=$!
 
-/usr/local/bin/phosh-osk-stevia --allow-replacement &
-OSK_PID=$!
+/usr/local/bin/rudder --allow-replacement &
+RUDDER_PID=$!
 
-wait "$PHOC_PID"
+wait "$KEEL_PID"
