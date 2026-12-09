@@ -1176,7 +1176,140 @@ STATUS=PASS renderer="Mali-G76 (Panfrost)" surface=pbuffer
   `1440x3040@60`) with `keel`/`deck`/`rudder` after `#13` physical finger-tap
   completion.
 
-## 16. Remaining out-of-scope gaps
+## 16. Debian boot health gate as long safety net (#29, Refs #13, #11)
+
+> [!IMPORTANT]
+> **Additive chroot staging only (no reboot, no `/boot` writes):** This
+> Debian-side boot health gate does not modify `debian-s10-finger-verify`,
+> `debian-s10-complete-after-tap`, `debian-s10-rearm-nura`,
+> `debian-s10-make-default`, `debian-s10-rollback-nura`, `omnipha-ui-session`,
+> or any boot file. `/boot/ubootefi.var` remains armed
+> (`7aeb485e79de437098365ab235a9b722`, `1336` B, `LoaderEntryOneShot=debian-s10.conf`),
+> and `#13` remains open pending a physical human finger tap.
+
+### Design & policy
+
+- **Goal:** Provide a long-term Debian-side safety net when `debian-s10.conf` is
+  the effective default loader entry (`LoaderEntryDefault=debian-s10.conf`).
+  - **Healthy boot:** Within the bounded check window (`DEFAULT_WINDOW_SEC=120`,
+    polling every `DEFAULT_POLL_INTERVAL_SEC=5`), once all three criteria pass,
+    the gate resets `consecutive_unhealthy=0`, records `STATUS=healthy`, and
+    **does nothing** (no boot count limit, no reset of `LoaderEntryDefault`, no
+    `/boot` write, no reboot).
+  - **Repeated unhealthy boots as default entry:** Only if a boot with
+    `effective_default=debian-s10.conf` fails to satisfy all criteria within the
+    bounded window does `consecutive_unhealthy` increment (`+1`, persisted
+    atomically with `fsync` to `/var/lib/debian-s10-boot-health-gate/state.json`).
+    Once `consecutive_unhealthy` reaches the generous threshold
+    (`DEFAULT_THRESHOLD=5` consecutive unhealthy boots), the gate invokes
+    `/usr/local/sbin/debian-s10-rollback-nura` (restoring Nura default via
+    `/boot/ubootefi.var`), verifies `resulting_default=pmos-s10-prod-c08cce262.conf`,
+    resets `consecutive_unhealthy=0`, and executes `systemctl reboot` once back
+    into Nura.
+- **Health criteria evaluated on Debian:**
+  1. **Session process up (`keel` / `deck` / `rudder`):** `systemctl is-active greetd`
+     is `active`, `phoc` (`-x`), `phosh` (`-x`), and `phosh-osk-stevia` (`-f`)
+     have running PIDs for UID `1000`, and `/run/user/1000/wayland-0` is a socket.
+  2. **DRM/DSI output present:** At least one `/sys/class/drm/card*-DSI-*`
+     connector reports `status=connected`, `enabled=enabled`, and non-empty
+     `modes`.
+  3. **Systemd unit health:** `systemctl is-system-running` reports `running`
+     and `systemctl --failed --no-pager --plain --no-legend` reports `0` failed
+     units.
+- **Scoping & non-interference guarantees:**
+  - Installed **only** inside `/var/lib/machines/debian-s10` (absent on Nura:
+    `Unit debian-s10-boot-health-gate.service could not be found.`).
+  - Unit conditions: `ConditionPathExists=/usr/local/sbin/debian-s10-boot-health-gate`,
+    `ConditionPathExists=/usr/local/sbin/debian-s10-rollback-nura`,
+    `ConditionPathExists=/etc/os-release`, and
+    `ConditionPathExists=!/var/lib/machines/debian-s10` (absent inside Debian,
+    present on Nura host).
+  - Runtime OS guard: refuses to act if `/etc/os-release` `ID != debian`
+    (`action=noop_non_debian`).
+  - Runtime default-entry guard: refuses to increment counters or trigger
+    rollback if `effective_default != debian-s10.conf` (`action=noop_not_default`),
+    so one-shot boots (including the `#13` finger-tap window) are never affected.
+  - Per-boot idempotency: keys on `/proc/sys/kernel/random/boot_id` so re-runs
+    within the same boot return `action=noop_already_checked_this_boot`.
+
+### Committed & staged files (byte-identical via `cmp -s`)
+
+| Artifact | Committed path | Staged Debian rootfs path | Size | Mode | MD5 |
+| --- | --- | --- | ---: | --- | --- |
+| Health gate script | [debian-s10-boot-health-gate](boot-verify/debian-s10-boot-health-gate) | `/usr/local/sbin/debian-s10-boot-health-gate` | `28631` B | `0755` (`root:root`) | `ecf3c475fc91822c210b5d975a79cdf3` |
+| Systemd service | [debian-s10-boot-health-gate.service](boot-verify/debian-s10-boot-health-gate.service) | `/etc/systemd/system/debian-s10-boot-health-gate.service` | `590` B | `0644` (`root:root`) | `0a9c25488398f4d881b922f2c21cd0d5` |
+
+- Enabled inside Debian chroot (`chroot /var/lib/machines/debian-s10 systemctl enable debian-s10-boot-health-gate.service`): symlink `/etc/systemd/system/graphical.target.wants/debian-s10-boot-health-gate.service -> /etc/systemd/system/debian-s10-boot-health-gate.service` (`enabled`).
+- `python3 -m py_compile /usr/local/sbin/debian-s10-boot-health-gate` (`py_compile=OK`) and `systemd-analyze verify /etc/systemd/system/debian-s10-boot-health-gate.service` (exit `0`) passed in `unshare -m` chroot.
+- Live gate state/log directories `/var/lib/debian-s10-boot-health-gate` and `/var/log/debian-s10-boot-health-gate` remain empty (`0755 root:root`).
+
+### Measured chroot fixture & guard output (no reboot, no `/boot` writes)
+
+```text
+=== HOST GUARD CHECK (Nura host) ===
+rc=0 stdout=SUMMARY: os_id=nura action=noop_non_debian consecutive_unhealthy=0/5
+
+=== CHROOT FIXTURE SUITE ===
+--- 1. Not-default guard (armed one-shot copy) ---
+SUMMARY: os_id=debian boot_id=boot-notdef effective_default=pmos-s10-prod-c08cce262.conf action=noop_not_default consecutive_unhealthy=0/5
+--- 2. Stage Debian default on fixture var via make-default ---
+before_md5:       3d85559fa46e64a5a2c44edee7cbbab5 (1232 bytes)
+after_md5:        c9e9d904eae5f593dbe5621390ccee12 (1336 bytes)
+resulting_default:debian-s10.conf
+fixture_var_md5_before=c9e9d904eae5f593dbe5621390ccee12
+--- 3. Healthy case (2 boots + repeat same-boot idempotency) ---
+SUMMARY: os_id=debian boot_id=healthy-1 effective_default=debian-s10.conf result=healthy action=healthy_noop consecutive_unhealthy=0/5 polls=1 elapsed_sec=0.022
+SUMMARY: os_id=debian boot_id=healthy-2 effective_default=debian-s10.conf result=healthy action=healthy_noop consecutive_unhealthy=0/5 polls=1 elapsed_sec=0.019
+SUMMARY: os_id=debian boot_id=healthy-2 effective_default=debian-s10.conf action=noop_already_checked_this_boot last_result=healthy consecutive_unhealthy=0/5
+fixture_var_md5_after_healthy=c9e9d904eae5f593dbe5621390ccee12
+--- 4. Unhealthy case (1..4 increments, then healthy reset to 0) ---
+SUMMARY: os_id=debian boot_id=unhealthy-1 effective_default=debian-s10.conf result=unhealthy action=recorded_unhealthy_below_threshold consecutive_unhealthy=1/5 reason=session_not_up,drm_dsi_not_active,systemd_unhealthy polls=1 elapsed_sec=0.021
+SUMMARY: os_id=debian boot_id=unhealthy-2 effective_default=debian-s10.conf result=unhealthy action=recorded_unhealthy_below_threshold consecutive_unhealthy=2/5 reason=session_not_up,drm_dsi_not_active,systemd_unhealthy polls=1 elapsed_sec=0.016
+SUMMARY: os_id=debian boot_id=unhealthy-3 effective_default=debian-s10.conf result=unhealthy action=recorded_unhealthy_below_threshold consecutive_unhealthy=3/5 reason=session_not_up,drm_dsi_not_active,systemd_unhealthy polls=1 elapsed_sec=0.019
+SUMMARY: os_id=debian boot_id=unhealthy-4 effective_default=debian-s10.conf result=unhealthy action=recorded_unhealthy_below_threshold consecutive_unhealthy=4/5 reason=session_not_up,drm_dsi_not_active,systemd_unhealthy polls=1 elapsed_sec=0.017
+SUMMARY: os_id=debian boot_id=healthy-recover effective_default=debian-s10.conf result=healthy action=healthy_noop consecutive_unhealthy=0/5 polls=1 elapsed_sec=0.021
+--- 5. Threshold reached: 5 consecutive unhealthy boots + --dry-run ---
+SUMMARY: os_id=debian boot_id=fail-seq-1 effective_default=debian-s10.conf result=unhealthy action=recorded_unhealthy_below_threshold consecutive_unhealthy=1/5 reason=session_not_up,drm_dsi_not_active,systemd_unhealthy polls=1 elapsed_sec=0.017
+SUMMARY: os_id=debian boot_id=fail-seq-2 effective_default=debian-s10.conf result=unhealthy action=recorded_unhealthy_below_threshold consecutive_unhealthy=2/5 reason=session_not_up,drm_dsi_not_active,systemd_unhealthy polls=1 elapsed_sec=0.019
+SUMMARY: os_id=debian boot_id=fail-seq-3 effective_default=debian-s10.conf result=unhealthy action=recorded_unhealthy_below_threshold consecutive_unhealthy=3/5 reason=session_not_up,drm_dsi_not_active,systemd_unhealthy polls=1 elapsed_sec=0.022
+SUMMARY: os_id=debian boot_id=fail-seq-4 effective_default=debian-s10.conf result=unhealthy action=recorded_unhealthy_below_threshold consecutive_unhealthy=4/5 reason=session_not_up,drm_dsi_not_active,systemd_unhealthy polls=1 elapsed_sec=0.022
+[DRY-RUN] would invoke: /usr/local/sbin/debian-s10-rollback-nura --var /tmp/gate-fix-26595/boot/ubootefi.var --loader-conf /tmp/gate-fix-26595/boot/loader/loader.conf --entries-dir /tmp/gate-fix-26595/boot/loader/entries
+[DRY-RUN] would execute: systemctl reboot
+SUMMARY: os_id=debian boot_id=fail-seq-5-dryrun effective_default=debian-s10.conf result=unhealthy action=dry_run_would_rollback consecutive_unhealthy=5/5 reason=session_not_up,drm_dsi_not_active,systemd_unhealthy
+fixture_var_md5_after_dryrun=c9e9d904eae5f593dbe5621390ccee12
+--- 6. Threshold reached: end-to-end rollback on temp fixture var (--no-reboot) ---
+before_md5:       c9e9d904eae5f593dbe5621390ccee12 (1336 bytes)
+after_md5:        3d85559fa46e64a5a2c44edee7cbbab5 (1232 bytes)
+matches_backup:   True
+before_default:   debian-s10.conf
+resulting_default:pmos-s10-prod-c08cce262.conf
+[NO-REBOOT] rollback complete (resulting_default=pmos-s10-prod-c08cce262.conf); skipping systemctl reboot
+SUMMARY: os_id=debian boot_id=fail-seq-5-exec before_default=debian-s10.conf resulting_default=pmos-s10-prod-c08cce262.conf action=rollback_to_nura_no_reboot triggered_at=6/5 reason=session_not_up,drm_dsi_not_active,systemd_unhealthy
+--- 7. Safety guard: --no-reboot refuses live /boot/ubootefi.var ---
+ERROR: --no-reboot without --dry-run refuses live /boot/ubootefi.var
+live_var_guard_rc=2
+```
+
+Individual single-criterion failure checks in `unshare -m` chroot:
+
+```text
+SUMMARY: os_id=debian boot_id=crit-drm effective_default=debian-s10.conf result=unhealthy action=recorded_unhealthy_below_threshold consecutive_unhealthy=1/5 reason=drm_dsi_not_active polls=1 elapsed_sec=0.017
+SUMMARY: os_id=debian boot_id=crit-sess effective_default=debian-s10.conf result=unhealthy action=recorded_unhealthy_below_threshold consecutive_unhealthy=2/5 reason=session_not_up polls=1 elapsed_sec=0.023
+SUMMARY: os_id=debian boot_id=crit-sys effective_default=debian-s10.conf result=unhealthy action=recorded_unhealthy_below_threshold consecutive_unhealthy=3/5 reason=systemd_unhealthy polls=1 elapsed_sec=0.018
+```
+
+### What this proves & what remains unverified until a real Debian default boot
+
+- **Proved in chroot & on Nura host:**
+  - Nura host isolation (`action=noop_non_debian`; unit absent on Nura systemd).
+  - Default-entry scope guard (`action=noop_not_default` against armed one-shot `ubootefi.var` `7aeb485e79de437098365ab235a9b722`).
+  - Healthy case (`action=healthy_noop`, `consecutive_unhealthy=0/5`, no `/boot` write, same-boot idempotency).
+  - Unhealthy counter progression (`1/5 -> 4/5`, reset to `0/5` on healthy recovery), individual failure detection for each of the three criteria (`drm_dsi_not_active`, `session_not_up`, `systemd_unhealthy`), `--dry-run` rollback command emission at `5/5`, and end-to-end `debian-s10-rollback-nura` invocation on a temporary `ubootefi.var` copy restoring `pmos-s10-prod-c08cce262.conf` (`3d85559fa46e64a5a2c44edee7cbbab5`).
+- **Unverified until a real Debian default boot:**
+  - Live systemd service execution after `graphical.target` on booted Debian hardware (including real `greetd`/`phoc`/`phosh`/`phosh-osk-stevia`, `/sys/class/drm/card1-DSI-1/enabled`, and `systemctl is-system-running` timing inside the `120` s window).
+  - Live threshold-triggered `debian-s10-rollback-nura` + `systemctl reboot` cycle back into Nura on hardware (and note: early kernel/initramfs/PID-1 hangs before `graphical.target` remain covered by hardware `S3C2410 Watchdog` `RuntimeWatchdogSec=60s`, not this userspace unit).
+
+## 17. Remaining out-of-scope gaps
 
 Not implemented or verified in this issue:
 
