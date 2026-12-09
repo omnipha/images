@@ -328,7 +328,132 @@ read-only references to `/boot/loader/loader.conf` and `/boot/loader/entries`:
 - **Live checksums after dry run:** all 7 files above remained byte-identical
   (`md5sum` unchanged; `/boot/ubootefi.var` remained `7aeb485e79de437098365ab235a9b722`).
 
-## 8. Remaining out-of-scope gaps
+## 8. Staged post-tap completion pipeline & 2026-12-09 field cycle (#13)
+
+> [!IMPORTANT]
+> **Measured-only status:**
+> - **Touch on the physical panel is STILL UNVERIFIED** — no human finger tap
+>   has occurred; the only tap evidence is synthetic (`uinput`).
+> - **The live default switch has NOT been executed.**
+> - **The completion pipeline has been exercised on a real boot ONLY in its
+>   `WAIT` stage** (inert, no mutation); the later stages (`ARMED`, `DEFAULT`,
+>   `DEBBOOT`, `ROLLBACK`, `RESTORE`, `COMPLETE`) have never run on real hardware.
+> - **Debian is NOT the default boot entry; Nura
+>   (`pmos-s10-prod-c08cce262.conf`) is.** The one-shot that booted Debian on
+>   2026-12-09 was consumed (`/boot/ubootefi.var` is now `1232` B with no
+>   `LoaderEntryOneShot`).
+
+### Staged completion pipeline
+
+To complete [omnipha/images#13](https://github.com/omnipha/images/issues/13)
+across reboots once physical finger-tap evidence is captured on `s6sy761`, a
+checkpointed state machine is staged inside `/var/lib/machines/debian-s10` and
+on the Nura host:
+
+- **Pipeline script:** `/var/lib/machines/debian-s10/usr/local/sbin/debian-s10-complete-after-tap`
+  (`/usr/local/sbin/debian-s10-complete-after-tap` inside Debian).
+- **Stage list:** `WAIT -> ARMED -> DEFAULT -> DEBBOOT -> ROLLBACK -> RESTORE -> COMPLETE`.
+- **State directory:** `/var/lib/machines/debian-s10/var/log/debian-s10-complete/`:
+  - `STAGE`: single-line checkpoint recording the latest completed stage (`WAIT`
+    on real hardware so far).
+  - `STATUS`: terminal status file (`STATUS=complete` or `STATUS=failed`, absent
+    while waiting or in progress).
+  - `report.txt`: append-only transition and measurement log.
+  - Supporting state files: `BOOT_STATE`, `FAILED_REASON`, `WAIT_LOGGED`, `.lock`.
+- **Systemd units (both sides):**
+  - Debian side: `/var/lib/machines/debian-s10/etc/systemd/system/debian-s10-complete.service`
+    (enabled in `graphical.target.wants/`) and
+    `/var/lib/machines/debian-s10/etc/systemd/system/debian-s10-complete.timer`
+    (enabled in `timers.target.wants/`, `OnBootSec=60s`, `OnUnitActiveSec=60s`).
+  - Nura side: `/etc/systemd/system/debian-s10-complete-nura.service` (enabled in
+    `multi-user.target.wants/`, running `debian-s10-complete-after-tap --root /var/lib/machines/debian-s10`)
+    and `/etc/systemd/system/debian-s10-complete-nura.timer` (enabled in
+    `timers.target.wants/`, `OnBootSec=25s`, `OnUnitActiveSec=60s`), both
+    guarded by `ConditionPathExists=/var/lib/machines/debian-s10/var/log/debian-s10-finger-check/STATUS`
+    and `ConditionPathExists=!/var/lib/machines/debian-s10/var/log/debian-s10-complete/STATUS`.
+- **Arming precondition:** `/var/log/debian-s10-finger-check/STATUS` contains
+  `STATUS=done` **and** `/var/log/debian-s10-finger-check/report.txt` contains
+  `real_tap_ok=1` (and when running live inside Debian, `debian-s10-finger-verify.service`
+  must no longer be active). Without both markers, the pipeline stops at `WAIT`
+  and leaves live boot state untouched.
+
+### Dry-run verification evidence (temp copy only)
+
+Verified in `--dry-run` mode inside `/tmp/debian-s10-dryrun-cont12/` using a
+temporary copy of `/boot/ubootefi.var.orig` (`3d85559fa46e64a5a2c44edee7cbbab5`,
+`1232` B) as `--var-source` (never targeting live `/boot/ubootefi.var`):
+
+- **No-evidence guard (`--sim-finger-ok 0`):**
+  - Stopped at `STAGE=WAIT`, wrote no `STATUS` file, and left the temp
+    `ubootefi.var` unchanged at `3d85559fa46e64a5a2c44edee7cbbab5` (`1232` B).
+  - Re-running `--sim-finger-ok 0` over the same temp dir remained idempotent
+    (`STAGE=WAIT`, no `STATUS` file, `STAGE_RECORDED=WAIT` logged once in
+    `report.txt`).
+- **Full state-machine walk (`WAIT -> ARMED -> DEFAULT -> DEBBOOT -> ROLLBACK -> RESTORE -> COMPLETE`):**
+  1. Invocation 1 (`--sim-finger-ok 0 --sim-os debian --sim-boot-id sim-boot-0`):
+     `STAGE=WAIT`, temp `ubootefi.var` `3d85559fa46e64a5a2c44edee7cbbab5` (`1232` B).
+  2. Invocation 2 (`--sim-finger-ok 1 --sim-os debian --sim-boot-id sim-boot-0`):
+     recorded `ARMED` and `DEFAULT` (`debian-s10-make-default` updated temp
+     `ubootefi.var` to `c9e9d904eae5f593dbe5621390ccee12`, `1336` B,
+     `LoaderEntryDefault='debian-s10.conf'`), requested `DEBBOOT` reboot;
+     `STAGE=DEFAULT`.
+  3. Mid-flight idempotency check (repeat with `--sim-boot-id sim-boot-0` while
+     `PENDING=DEBBOOT`): exited `0` with no stage repeat, no var mutation, and no
+     duplicate reboot request (`STAGE=DEFAULT`).
+  4. Invocation 3 (`--sim-os debian --sim-boot-id sim-boot-1 --sim-uptime 610 --sim-sys-running running --sim-failed-units 0 --sim-journal-errors 0 --sim-compositor-ok 1`):
+     `DEBBOOT` stability `PASS` -> `STAGE=DEBBOOT`, executed `ROLLBACK`
+     (`debian-s10-rollback-nura` restored temp `ubootefi.var` to
+     `3d85559fa46e64a5a2c44edee7cbbab5`, `1232` B, `matches_backup: True`),
+     requested `ROLLBACK` reboot.
+  5. Invocation 4 (`--sim-os nura --sim-boot-id sim-boot-2 --sim-uptime 45 --sim-sys-running running --sim-failed-units 0`):
+     Nura rollback boot verified (`0` failed units) -> `STAGE=ROLLBACK`, executed
+     `RESTORE` (`debian-s10-make-default` re-applied
+     `c9e9d904eae5f593dbe5621390ccee12`, `1336` B), requested `RESTORE` reboot.
+  6. Invocation 5 (`--sim-os debian --sim-boot-id sim-boot-3 --sim-uptime 620 --sim-sys-running running --sim-failed-units 0 --sim-journal-errors 0 --sim-compositor-ok 1`):
+     `RESTORE` stability `PASS` -> recorded `RESTORE` and `COMPLETE`, wrote
+     `STATUS=complete` (`STAGES=WAIT,ARMED,DEFAULT,DEBBOOT,ROLLBACK,RESTORE,COMPLETE`,
+     `EFFECTIVE_DEFAULT=debian-s10.conf`, `UBOOTEFI_MD5=c9e9d904eae5f593dbe5621390ccee12`);
+     `STAGE=COMPLETE`.
+  7. Invocation 6 (post-`COMPLETE` idempotency check with `--sim-boot-id sim-boot-4 --sim-uptime 700`):
+     exited `0` with `STAGE=COMPLETE`, `report.txt` and `STATUS` unchanged, and no
+     further action or reboot requested. Every stage appeared exactly once in
+     `report.txt`.
+- **Live boot files BEFORE and AFTER dry runs (all 7 byte-identical, mtimes unchanged):**
+  - `/boot/ubootefi.var`: `3d85559fa46e64a5a2c44edee7cbbab5` (`1232` B, `2026-12-09 01:29:04 +0000`)
+  - `/boot/ubootefi.var.orig`: `3d85559fa46e64a5a2c44edee7cbbab5` (`1232` B, `2026-12-08 20:35:16 +0000`)
+  - `/boot/loader/loader.conf`: `81d64989ce41b16d6b9bcf80d8256b7c` (`65` B, `2026-12-07 02:58:24 +0000`)
+  - `/boot/loader/entries/debian-s10.conf`: `8b9766dd8d5faa832fec81784051efd2` (`555` B, `2026-12-08 21:30:34 +0000`)
+  - `/boot/loader/entries/pmos-mb007.conf`: `5f16f791f4bd5ebae114b14592def533` (`571` B, `2026-12-07 08:53:08 +0000`)
+  - `/boot/loader/entries/pmos-s10-prod-c08cce262.conf`: `2a916458013012642660872258d48794` (`533` B, `2026-12-07 02:58:24 +0000`)
+  - `/boot/loader/entries/safemode.conf`: `51fb0408a791aa6c96e8a050e6105fbd` (`422` B, `2026-11-13 15:02:00 +0000`)
+
+### Measured field cycle (2026-12-09)
+
+- **`00:55:45` UTC:** Debian booted on the real panel (`DSI-1` `1440x3040@60 Hz`
+  preferred and current, scale `3.0`, `phoc` + `phosh` + `phosh-osk-stevia`
+  running).
+- **`00:55:52` UTC:** `debian-s10-finger-verify` started; at `00:56` UTC the GTK
+  overlay was ready with 5 touch targets and an `1800` s window, and `grim`
+  screenshots were captured on-device (not committed).
+- **`01:26:08` UTC:** The `1800` s window expired with `0` taps (`STATUS=timeout`,
+  `TIMEOUT_TAPS 0`). `debian-s10-finger-verify` ran `systemctl reboot` as
+  designed, and the Nura default came up at `01:28:46` UTC.
+- **Resulting boot state:** `/boot/ubootefi.var` == `/boot/ubootefi.var.orig`
+  (`3d85559fa46e64a5a2c44edee7cbbab5`, `1232` B; the one-shot was consumed),
+  `loader.conf` default `pmos-s10-prod-c08cce262.conf`, exactly 4 entries
+  (`debian-s10.conf`, `pmos-mb007.conf`, `pmos-s10-prod-c08cce262.conf`,
+  `safemode.conf`), and `safemode.conf` mtime `2026-11-13` untouched.
+- **Completion guard in the field:** `debian-s10-complete.service` ran ~20 times
+  during that Debian boot and stayed at `STAGE=WAIT` without touching anything
+  (confirming the no-evidence guard on hardware). On Nura,
+  `debian-s10-complete-nura.timer` is active and inert.
+- **Next-attempt capture reset:** The finished timeout directory was archived
+  on-device as `/var/lib/machines/debian-s10/var/log/debian-s10-finger-check.timeout-20261209`
+  and an empty `/var/lib/machines/debian-s10/var/log/debian-s10-finger-check/`
+  (`0755`, `root:root`) was created so a future armed Debian boot starts clean;
+  no one-shot was armed and no reboot was performed.
+
+## 9. Remaining out-of-scope gaps
 
 Not implemented or verified in this issue:
 
