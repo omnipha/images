@@ -1309,7 +1309,112 @@ SUMMARY: os_id=debian boot_id=crit-sys effective_default=debian-s10.conf result=
   - Live systemd service execution after `graphical.target` on booted Debian hardware (including real `greetd`/`phoc`/`phosh`/`phosh-osk-stevia`, `/sys/class/drm/card1-DSI-1/enabled`, and `systemctl is-system-running` timing inside the `120` s window).
   - Live threshold-triggered `debian-s10-rollback-nura` + `systemctl reboot` cycle back into Nura on hardware (and note: early kernel/initramfs/PID-1 hangs before `graphical.target` remain covered by hardware `S3C2410 Watchdog` `RuntimeWatchdogSec=60s`, not this userspace unit).
 
-## 17. Remaining out-of-scope gaps
+## 17. Completion pipeline GLES2/Panfrost probe evidence (#31, Refs #13, #27)
+
+> [!IMPORTANT]
+> **Measured-only status (no reboot, no `/boot` writes):**
+> - **Additive pipeline extension only:** `/var/lib/machines/debian-s10/usr/local/sbin/debian-s10-complete-after-tap`
+>   was extended inside `collect_kiosk_evidence()` without altering `WAIT -> ARMED -> DEFAULT -> DEBBOOT -> ROLLBACK -> RESTORE -> COMPLETE`
+>   transitions, guard conditions, `restore_nura_and_fail()` paths, `STABILITY_MIN_SEC=600`,
+>   `debian-s10-finger-verify`, `debian-s10-boot-health-gate`, `debian-s10-gpu-probe` (`73336` B, `0755`, MD5 `a8bdfd82372fb98c36951f040c0a7885`),
+>   or `safemode.conf`.
+> - **`/boot/ubootefi.var` remains armed** (`7aeb485e79de437098365ab235a9b722`, `1336` B,
+>   `LoaderEntryOneShot=debian-s10.conf`), `/var/lib/machines/debian-s10/var/log/debian-s10-complete/STAGE`
+>   remains `WAIT` (no `STATUS`), and `#13` remains open pending a physical human finger tap.
+
+### Probe wiring & expected evidence
+
+- **Updated pipeline script (byte-identical via `cmp -s`):**
+  [debian-s10-complete-after-tap](completion-pipeline/debian-s10-complete-after-tap)
+  (`<- /var/lib/machines/debian-s10/usr/local/sbin/debian-s10-complete-after-tap`,
+  `32952` B, `0755`, MD5 `62e93b847df2e5e22a97a2c31aacd430`).
+- **Execution point:** `measure_debian_stability()` (`STAGE 4: DEBBOOT` and
+  `STAGE 6: RESTORE`) passes the stage label to `collect_kiosk_evidence()`,
+  which calls `collect_gpu_probe_evidence()` once per stability measurement.
+- **Invocation & failure tolerance:**
+  - Invokes `/usr/local/bin/debian-s10-gpu-probe` with `EGL_PLATFORM=surfaceless`
+    (bounded with `timeout 15` when available).
+  - Always returns `0` (`|| true`); missing binary, `EGL`/`GLES2` failure,
+    non-zero exit, or timeout **never** fails `measure_debian_stability()`,
+    **never** alters stage transitions, and **never** touches rollback paths.
+- **Expected evidence artifacts in `$STATE_DIR` (`/var/log/debian-s10-complete` on live Debian):**
+  - **Per-stage probe capture files:** `gpu-probe-debboot.txt` (`STAGE 4: DEBBOOT`)
+    and `gpu-probe-restore.txt` (`STAGE 6: RESTORE`), written atomically (`0644`),
+    containing `STAGE`, `TIMESTAMP`, `BINARY`, `EGL_PLATFORM=surfaceless`,
+    `EXIT_CODE`, `SUMMARY`, `--- STDOUT ---` (full probe output), and
+    `--- STDERR ---` when stderr is non-empty.
+  - **One-line `report.txt` summary per stability measurement:**
+    - **PASS (expected on live Debian with Panfrost DRI):**
+      `gpu_probe=PASS stage=<debboot|restore> rc=0 renderer="Mali-G76 (Panfrost)" surface=pbuffer frame_ms=<ms> file=<state-dir>/gpu-probe-<stage>.txt`
+    - **FAIL (e.g. non-Panfrost renderer or EGL/GLES failure):**
+      `gpu_probe=FAIL stage=<debboot|restore> rc=<rc> <reason/detail> file=<state-dir>/gpu-probe-<stage>.txt`
+    - **UNAVAILABLE (e.g. binary absent on Nura host):**
+      `gpu_probe=UNAVAILABLE stage=<debboot|restore> reason=binary_missing path=/usr/local/bin/debian-s10-gpu-probe file=<state-dir>/gpu-probe-<stage>.txt`
+
+### Verification evidence (no reboot, temp copies & isolated chroot only)
+
+- **Syntax & `py_compile` baseline (Nura host and `chroot /var/lib/machines/debian-s10`):**
+  - `bash -n` and `sh -n` on `/var/lib/machines/debian-s10/usr/local/sbin/debian-s10-complete-after-tap`:
+    passed on Nura and inside Debian chroot.
+  - `py_compile` on `debian_s10_ubootefi.py`, `debian-s10-make-default`, and
+    `debian-s10-rollback-nura`: passed on Nura and inside Debian chroot.
+- **Nura host `--dry-run` (temp copy of `/boot/ubootefi.var.orig`, `3d85559fa46e64a5a2c44edee7cbbab5`):**
+  - **No-evidence guard (`--sim-finger-ok 0`):** stopped at `STAGE=WAIT`, wrote no
+    `STATUS` file, left temp `ubootefi.var` at `3d85559fa46e64a5a2c44edee7cbbab5`,
+    and a repeat run recorded `STAGE_RECORDED=WAIT` once.
+  - **Full walk (`WAIT -> ARMED -> DEFAULT -> DEBBOOT -> ROLLBACK -> RESTORE -> COMPLETE`):**
+    completed with `STATUS=complete` (`EFFECTIVE_DEFAULT=debian-s10.conf`,
+    `UBOOTEFI_MD5=c9e9d904eae5f593dbe5621390ccee12`). Both `STAGE 4` and
+    `STAGE 6` logged `gpu_probe=UNAVAILABLE stage=<debboot|restore> reason=binary_missing path=/usr/local/bin/debian-s10-gpu-probe`
+    in `report.txt`, wrote `gpu-probe-debboot.txt` and `gpu-probe-restore.txt`
+    (`EXIT_CODE=unavailable`), and recorded `stability_result=PASS` (failure
+    tolerance on Nura proven). Mid-flight (`4827 -> 4827` B) and post-`COMPLETE`
+    (`8402 -> 8402` B, `STATUS` MD5 `f501af839bc87825f0fdc85bc6f9f989` unchanged)
+    repeat runs were idempotent.
+- **Chroot `--dry-run` with real Panfrost GPU (`unshare -m` with `/dev`, `/sys`, `/proc`, and temp `/boot` copy):**
+  - Full walk `WAIT -> ARMED -> DEFAULT -> DEBBOOT -> ROLLBACK -> RESTORE -> COMPLETE`
+    executed `/usr/local/bin/debian-s10-gpu-probe` (`73336` B, `0755`) with
+    `EGL_PLATFORM=surfaceless` at both stages:
+    - `gpu_probe=PASS stage=debboot rc=0 renderer="Mali-G76 (Panfrost)" surface=pbuffer frame_ms=8.160 file=/mnt/complete/gpu-probe-debboot.txt`
+    - `gpu_probe=PASS stage=restore rc=0 renderer="Mali-G76 (Panfrost)" surface=pbuffer frame_ms=7.587 file=/mnt/complete/gpu-probe-restore.txt`
+    - `gpu-probe-debboot.txt` and `gpu-probe-restore.txt` recorded `EXIT_CODE=0`,
+      `GL_RENDERER=Mali-G76 (Panfrost)`, `READBACK_CORNER_RGBA=26,51,76,255`,
+      `READBACK_CENTER_RGBA=0,255,0,255`, and `STATUS=PASS renderer="Mali-G76 (Panfrost)" surface=pbuffer`;
+      `STATUS=complete`.
+- **Chroot no-DRI failure-tolerance check (`unshare -m` without `/dev/dri`):**
+  - Real `debian-s10-gpu-probe` fell back to `GL_RENDERER=llvmpipe (LLVM 19.1.7, 128 bits)`
+    and exited `1` (`STATUS=FAIL reason=unexpected_non_panfrost_renderer`),
+    logged `gpu_probe=FAIL stage=debboot rc=1 reason=unexpected_non_panfrost_renderer frame_ms=157.006`
+    and `gpu_probe=FAIL stage=restore rc=1 reason=unexpected_non_panfrost_renderer frame_ms=11.483`,
+    kept `stability_result=PASS`, and completed `STATUS=complete`.
+- **Isolated `unshare -m` chroot test with stubbed binaries (`gsettings`, `timedatectl`, `grim`, `debian-s10-gpu-probe`, throwaway `/run/user/1000/{bus,wayland-0}`):**
+  - Stubbed PASS run: logged `kiosk_evidence=ok`,
+    `gpu_probe=PASS stage=debboot rc=0 renderer="Mali-G76 (Panfrost)" surface=pbuffer frame_ms=1.234`,
+    `gpu_probe=PASS stage=restore rc=0 renderer="Mali-G76 (Panfrost)" surface=pbuffer frame_ms=1.234`,
+    `stability_result=PASS`, and `STATUS=complete`.
+  - Stubbed FAIL run (exit `1`, `STATUS=FAIL reason=eglInitialize_failed err=0x3001`,
+    stderr `stub_egl_diag: eglInitialize failed`): recorded `EXIT_CODE=1`,
+    both `--- STDOUT ---` and `--- STDERR ---` in `gpu-probe-debboot.txt`,
+    logged `gpu_probe=FAIL ...` in `report.txt`, kept `stability_result=PASS`,
+    and completed `STATUS=complete`.
+- **Live `/boot/*` files BEFORE and AFTER all checks (byte-identical, mtimes unchanged):**
+  - `/boot/ubootefi.var`: `7aeb485e79de437098365ab235a9b722` (`1336` B, `2026-12-09 02:44:38 +0000`)
+  - `/boot/ubootefi.var.orig`: `3d85559fa46e64a5a2c44edee7cbbab5` (`1232` B, `2026-12-08 20:35:16 +0000`)
+  - `/boot/loader/loader.conf`: `81d64989ce41b16d6b9bcf80d8256b7c` (`65` B, `2026-12-07 02:58:24 +0000`)
+  - `/boot/loader/entries/debian-s10.conf`: `8b9766dd8d5faa832fec81784051efd2` (`555` B, `2026-12-08 21:30:34 +0000`)
+  - `/boot/loader/entries/pmos-mb007.conf`: `5f16f791f4bd5ebae114b14592def533` (`571` B, `2026-12-07 08:53:08 +0000`)
+  - `/boot/loader/entries/pmos-s10-prod-c08cce262.conf`: `2a916458013012642660872258d48794` (`533` B, `2026-12-07 02:58:24 +0000`)
+  - `/boot/loader/entries/safemode.conf`: `51fb0408a791aa6c96e8a050e6105fbd` (`422` B, `2026-11-13 15:02:00 +0000`)
+
+### What remains unverified until a live Debian boot
+
+- Live execution of `debian-s10-complete.service` -> `collect_kiosk_evidence()`
+  -> `/usr/local/bin/debian-s10-gpu-probe` (`EGL_PLATFORM=surfaceless`) on
+  booted Debian hardware during `STAGE 4: DEBBOOT` and `STAGE 6: RESTORE`
+  (including real `gpu-probe-debboot.txt` and `gpu-probe-restore.txt` capture
+  after `#13` physical human finger-tap completion).
+
+## 18. Remaining out-of-scope gaps
 
 Not implemented or verified in this issue:
 

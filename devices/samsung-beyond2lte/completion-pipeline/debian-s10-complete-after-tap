@@ -122,6 +122,7 @@ fi
 MAKE_DEFAULT="${ROOTFS}/usr/local/sbin/debian-s10-make-default"
 ROLLBACK_NURA="${ROOTFS}/usr/local/sbin/debian-s10-rollback-nura"
 UBOOT_LIB_DIR="${ROOTFS}/usr/local/lib"
+GPU_PROBE_BIN="/usr/local/bin/debian-s10-gpu-probe"
 LOADER_CONF="/boot/loader/loader.conf"
 ENTRIES_DIR="/boot/loader/entries"
 
@@ -382,7 +383,97 @@ run_as_debian() {
     fi
 }
 
+collect_gpu_probe_evidence() {
+    local stage_label="${1:-stage}"
+    local stage_slug="stage"
+    case "$stage_label" in
+        *DEBBOOT*) stage_slug="debboot" ;;
+        *RESTORE*) stage_slug="restore" ;;
+        *)
+            stage_slug="$(printf '%s' "$stage_label" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9' '-' | sed 's/^-//; s/-$//')"
+            [ -z "$stage_slug" ] && stage_slug="stage"
+            ;;
+    esac
+
+    local probe_file="$STATE_DIR/gpu-probe-${stage_slug}.txt"
+    local tmp_probe="${probe_file}.tmp.$$"
+    local tmp_stdout="${probe_file}.stdout.tmp.$$"
+    local tmp_stderr="${probe_file}.stderr.tmp.$$"
+    local probe_rc="unavailable"
+    local status_line="" status_detail="" frame_ms="" probe_summary=""
+
+    rm -f "$tmp_probe" "$tmp_stdout" "$tmp_stderr"
+
+    if [ ! -x "$GPU_PROBE_BIN" ]; then
+        probe_summary="UNAVAILABLE stage=${stage_slug} reason=binary_missing path=${GPU_PROBE_BIN}"
+    else
+        probe_rc=0
+        if command -v timeout >/dev/null 2>&1; then
+            EGL_PLATFORM=surfaceless timeout 15 "$GPU_PROBE_BIN" >"$tmp_stdout" 2>"$tmp_stderr" || probe_rc=$?
+        else
+            EGL_PLATFORM=surfaceless "$GPU_PROBE_BIN" >"$tmp_stdout" 2>"$tmp_stderr" || probe_rc=$?
+        fi
+
+        status_line="$(grep -E '^STATUS=' "$tmp_stdout" 2>/dev/null | tail -n 1 | tr -d '\r' || true)"
+        frame_ms="$(sed -n 's/^FRAME_TIME_MS=//p' "$tmp_stdout" 2>/dev/null | tail -n 1 | tr -d '\r' || true)"
+
+        if [ "$probe_rc" -eq 0 ] && printf '%s\n' "$status_line" | grep -qE '^STATUS=PASS([[:space:]]|$)'; then
+            status_detail="${status_line#STATUS=PASS}"
+            status_detail="${status_detail# }"
+            probe_summary="PASS stage=${stage_slug} rc=0"
+            [ -n "$status_detail" ] && probe_summary="${probe_summary} ${status_detail}"
+            [ -n "$frame_ms" ] && probe_summary="${probe_summary} frame_ms=${frame_ms}"
+        else
+            case "$status_line" in
+                STATUS=FAIL*)
+                    status_detail="${status_line#STATUS=FAIL}"
+                    status_detail="${status_detail# }"
+                    ;;
+                STATUS=*)
+                    status_detail="${status_line#STATUS=}"
+                    ;;
+                *)
+                    if [ "$probe_rc" -eq 124 ]; then
+                        status_detail="reason=timeout"
+                    elif [ "$probe_rc" -eq 0 ]; then
+                        status_detail="reason=missing_status"
+                    else
+                        status_detail="reason=exit_${probe_rc}"
+                    fi
+                    ;;
+            esac
+            probe_summary="FAIL stage=${stage_slug} rc=${probe_rc}"
+            [ -n "$status_detail" ] && probe_summary="${probe_summary} ${status_detail}"
+            [ -n "$frame_ms" ] && probe_summary="${probe_summary} frame_ms=${frame_ms}"
+        fi
+    fi
+
+    {
+        echo "STAGE=$stage_slug"
+        echo "TIMESTAMP=$(date -Is)"
+        echo "BINARY=$GPU_PROBE_BIN"
+        echo "EGL_PLATFORM=surfaceless"
+        echo "EXIT_CODE=$probe_rc"
+        echo "SUMMARY=$probe_summary"
+        echo "--- STDOUT ---"
+        if [ -s "$tmp_stdout" ]; then
+            cat "$tmp_stdout"
+        fi
+        if [ -s "$tmp_stderr" ]; then
+            echo "--- STDERR ---"
+            cat "$tmp_stderr"
+        fi
+    } > "$tmp_probe"
+    chmod 0644 "$tmp_probe" 2>/dev/null || true
+    mv -f "$tmp_probe" "$probe_file" 2>/dev/null || true
+    rm -f "$tmp_stdout" "$tmp_stderr"
+
+    append_report "gpu_probe=${probe_summary} file=${probe_file}"
+    return 0
+}
+
 collect_kiosk_evidence() {
+    local stage_label="${1:-stage}"
     local kiosk_unavail=0
     local idle_delay="" lock_enabled=""
     local td_out="" td_sync="" td_ntp=""
@@ -451,6 +542,7 @@ collect_kiosk_evidence() {
     else
         append_report "kiosk_evidence=ok"
     fi
+    collect_gpu_probe_evidence "$stage_label" || true
     return 0
 }
 
@@ -513,7 +605,7 @@ measure_debian_stability() {
     append_report "greetd_state=$greetd_state"
     append_report "phoc_pids=${phoc_pids:-none} phosh_pids=${phosh_pids:-none} osk_pids=${osk_pids:-none}"
     append_report "compositor_session_ok=$compositor_ok"
-    collect_kiosk_evidence || true
+    collect_kiosk_evidence "$label" || true
 
     if [ "$uptime_sec" -ge "$STABILITY_MIN_SEC" ] \
         && [ "$sys_running" = "running" ] \
