@@ -1,0 +1,167 @@
+diff --git a/meson.build b/meson.build
+index ee97456..5f8e4c5 100644
+--- a/meson.build
++++ b/meson.build
+@@ -31,7 +31,7 @@ subdir('data')
+ 
+ conf = configuration_data()
+ conf.set_quoted('DATADIR', join_paths(get_option('prefix'), get_option('datadir')))
+-conf.set_quoted('SYSCONFDIR', get_option('sysconfdir'))
++conf.set_quoted('SYSCONFDIR', join_paths('/', get_option('sysconfdir')))
+ configure_file(
+   output: 'config.h',
+   configuration: conf)
+diff --git a/src/camera.h b/src/camera.h
+index 542058e..fa98f51 100644
+--- a/src/camera.h
++++ b/src/camera.h
+@@ -6,7 +6,7 @@
+ #include <stdint.h>
+ #include <sys/wait.h>
+ 
+-#define MAX_VIDEO_BUFFERS 20
++#define MAX_VIDEO_BUFFERS 4
+ #define MAX_BG_TASKS 8
+ typedef struct {
+         uint32_t index;
+diff --git a/src/dcp.c b/src/dcp.c
+index bfd7d6f..17937a9 100644
+--- a/src/dcp.c
++++ b/src/dcp.c
+@@ -1,5 +1,6 @@
+ #include "dcp.h"
+ 
++#include <glib.h>
+ #include <libdng.h>
+ #include <libmegapixels.h>
+ #include <malloc.h>
+@@ -73,29 +74,50 @@ find_calibration_by_model(size_t maxlen,
+                 fch = 1;
+         }
+         // Check in XDG_CONFIG_HOME/megapixels/config
+-        snprintf(conffile,
+-                 maxlen,
+-                 "%s/megapixels/config/%s.conf",
+-                 config_home,
+-                 model);
+-        if (access(conffile, F_OK) != -1) {
++        if (config_home != NULL) {
++                snprintf(conffile,
++                         maxlen,
++                         "%s/megapixels/config/%s,%s.dcp",
++                         config_home,
++                         model,
++                         sensor);
++                if (access(conffile, F_OK) != -1) {
++                        if (fch) {
++                                free(config_home);
++                        }
++                        printf("Found calibration file at %s\n", conffile);
++                        return true;
++                }
+                 if (fch) {
+                         free(config_home);
+                 }
+-                return true;
+         }
+ 
+-        static const char *paths[] = { "config/%s,%s.dcp",
+-                                       SYSCONFDIR "/megapixels/config/%s,%s.dcp",
+-                                       DATADIR "/megapixels/config/%s,%s.dcp",
+-                                       NULL };
+-        for (const char *fmt = paths[0]; fmt; fmt++) {
+-                snprintf(conffile, maxlen, fmt, model, sensor);
++        static const char * const paths[] = {
++                "config/%s,%s.dcp",
++                SYSCONFDIR "/megapixels/config/%s,%s.dcp",
++                "/etc/megapixels/config/%s,%s.dcp",
++                DATADIR "/megapixels/config/%s,%s.dcp",
++                NULL
++        };
++        char *lower_sensor = g_ascii_strdown(sensor, -1);
++        for (size_t i = 0; paths[i] != NULL; i++) {
++                snprintf(conffile, maxlen, paths[i], model, sensor);
+                 if (access(conffile, F_OK) != -1) {
+                         printf("Found calibration file at %s\n", conffile);
++                        g_free(lower_sensor);
+                         return true;
+                 }
++                if (lower_sensor && strcmp(lower_sensor, sensor) != 0) {
++                        snprintf(conffile, maxlen, paths[i], model, lower_sensor);
++                        if (access(conffile, F_OK) != -1) {
++                                printf("Found calibration file at %s\n", conffile);
++                                g_free(lower_sensor);
++                                return true;
++                        }
++                }
+         }
++        g_free(lower_sensor);
+         return false;
+ }
+ 
+@@ -134,9 +156,13 @@ parse_calibration_file(const char *path)
+         memcpy(result.forward_matrix_1, temp.forward_matrix_1, 9 * sizeof(float));
+         memcpy(result.forward_matrix_2, temp.forward_matrix_2, 9 * sizeof(float));
+         result.tone_curve_length = temp.tone_curve_length;
+-        result.tone_curve = malloc(temp.tone_curve_length * sizeof(float));
+-        memcpy(result.tone_curve,
+-               temp.tone_curve,
+-               temp.tone_curve_length * sizeof(float));
++        if (temp.tone_curve_length > 0 && temp.tone_curve != NULL) {
++                result.tone_curve = malloc(temp.tone_curve_length * sizeof(float));
++                memcpy(result.tone_curve,
++                       temp.tone_curve,
++                       temp.tone_curve_length * sizeof(float));
++        } else {
++                result.tone_curve = NULL;
++        }
+         return result;
+ }
+diff --git a/src/io_pipeline.c b/src/io_pipeline.c
+index 5aeebf2..4b6acc5 100644
+--- a/src/io_pipeline.c
++++ b/src/io_pipeline.c
+@@ -198,6 +198,7 @@ capture(MPPipeline *pipeline, const void *data)
+                 mp_flash_enable(state_io.camera);
+         }
+ 
++        pipeline_changed = true;
+         update_process_pipeline();
+ 
+         mp_process_pipeline_capture();
+@@ -405,6 +406,7 @@ on_frame(MPBuffer buffer, void *_data)
+ 
+                         if (image_is_blank) {
+                                 ++state_io.blank_frame_count;
++                                mp_io_pipeline_release_buffer(buffer.index);
+                                 return;
+                         }
+                 } else {
+@@ -450,6 +452,7 @@ on_frame(MPBuffer buffer, void *_data)
+                                 mp_flash_disable(state_io.camera);
+                         }
+ 
++                        pipeline_changed = true;
+                         update_process_pipeline();
+                 }
+         }
+@@ -610,7 +613,7 @@ update_state(MPPipeline *pipeline, const mp_state_io *new_state)
+                         mpcamera = mp_camera_new(state_io.camera);
+                         state_io.mode_preview = NULL;
+                         state_io.mode_capture = NULL;
+-                        float score = 0;
++                        float score = -1e9f;
+                         int area_preview =
+                                 state_io.preview_width * state_io.preview_height;
+                         if (area_preview == 0) {
+@@ -624,8 +627,8 @@ update_state(MPPipeline *pipeline, const mp_state_io *new_state)
+                                 int mode_area = state_io.camera->modes[m]->width *
+                                                 state_io.camera->modes[m]->height;
+                                 mscore += 1.0f -
+-                                          (float)(ABS(mode_area - area_preview) /
+-                                                  area_preview);
++                                          (float)ABS(mode_area - area_preview) /
++                                                  (float)area_preview;
+                                 if (mscore > score) {
+                                         state_io.mode_preview =
+                                                 state_io.camera->modes[m];
