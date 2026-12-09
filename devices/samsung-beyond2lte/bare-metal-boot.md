@@ -574,7 +574,106 @@ once against live `/boot/ubootefi.var` (created backup
   `1800` s to tap, or the timeout will reboot back to the untouched Nura
   default).
 
-## 10. Remaining out-of-scope gaps
+## 10. Kiosk session unlock/idle fix & clock-sync diagnosis (#13)
+
+> [!IMPORTANT]
+> **Measured-only status:**
+> - **No reboot was performed** — `/boot/ubootefi.var` remains armed (`7aeb485e79de437098365ab235a9b722`,
+>   `1336` B, `LoaderEntryOneShot=debian-s10.conf`), `/boot/ubootefi.var.orig`,
+>   `/boot/loader/loader.conf`, and all 4 entries (including `safemode.conf`) are
+>   unchanged, and `/var/lib/machines/debian-s10/var/log/debian-s10-finger-check/`
+>   remains empty.
+> - **Physical finger touch and live post-boot kiosk verification remain
+>   pending** until the next real Debian boot.
+
+### Measured lockout risk and kiosk session fix
+
+Read-only inspection of `/var/lib/machines/debian-s10` identified a lockout risk
+once `#13` switches the default boot to Debian:
+
+- **Measured BEFORE state:**
+  - `/home/debian/.config/dconf/user` held
+    `org.gnome.desktop.session idle-delay = uint32 300` and
+    `org.gnome.desktop.screensaver lock-enabled = true`.
+  - `/usr/local/sbin/debian-s10-finger-verify` previously restored `idle-delay 300`
+    and `lock-enabled true` at the end of every tap window.
+  - `/usr/local/libexec/phosh` reads and honors `lock-enabled`
+    (`DBus call SetActive: %d, lock-enabled: %d`), while the `debian` account
+    password field is locked (`passwd -S debian` -> `L`; `/etc/shadow` and
+    `/etc/passwd` intentionally untouched, key-only SSH unaffected).
+  - **Consequence:** after `300` s of idle on a normal Debian boot, Phosh would
+    lock the display with no touch-usable unlock credential.
+- **Staged changes (in `/var/lib/machines/debian-s10` and committed byte-identically):**
+  - Extended `/usr/local/libexec/omnipha-ui-session` (repo copy:
+    [omnipha-ui-session](kiosk-session/omnipha-ui-session), MD5
+    `29ceb0d0db30d9cbc6a00bf2107390fa`) right after `DBUS_SESSION_BUS_ADDRESS`
+    becomes available to idempotently run
+    `gsettings set org.gnome.desktop.session idle-delay 0 2>/dev/null || true`
+    and
+    `gsettings set org.gnome.desktop.screensaver lock-enabled false 2>/dev/null || true`
+    (preserving session startup if `gsettings` fails under `set -eu`).
+  - Updated `/usr/local/sbin/debian-s10-finger-verify` (repo copy:
+    [debian-s10-finger-verify](kiosk-session/debian-s10-finger-verify), MD5
+    `5a4de2291ed73df2ea131bc10b423c8c`) so the post-window restore sets
+    `idle-delay 0` and `lock-enabled false` instead of `300` and `true`
+    (also recorded in `report.txt`: `kiosk_session: idle-delay=0 lock-enabled=false preserved at end of window (not reverted to 300/true)`).
+  - Updated `/home/debian/.config/dconf/user` (`debian:debian`, `1510` B) in the
+    rootfs via `dbus-run-session` to the exact kiosk state (`uint32 0`,
+    `false`); `/etc/shadow` and `/etc/passwd` were not modified.
+
+### Chroot verification evidence (no reboot)
+
+- **Syntax and byte-identity:** `chroot /var/lib/machines/debian-s10 sh -n /usr/local/libexec/omnipha-ui-session`
+  and `bash -n /usr/local/sbin/debian-s10-finger-verify` passed; `cmp -s`
+  confirmed both staged rootfs files are byte-identical to
+  `devices/samsung-beyond2lte/kiosk-session/`.
+- **GSettings BEFORE / AFTER (chroot `debian` user, scratch copy and live rootfs `dconf`):**
+  - **BEFORE:** `org.gnome.desktop.session idle-delay` = `uint32 300`,
+    `org.gnome.desktop.screensaver lock-enabled` = `true`.
+  - **AFTER (`omnipha-ui-session` commands via `dbus-run-session`):**
+    `org.gnome.desktop.session idle-delay` = `uint32 0`,
+    `org.gnome.desktop.screensaver lock-enabled` = `false` (idempotent on repeat;
+    broken `DBUS_SESSION_BUS_ADDRESS` check under `set -eu` exited `0`;
+    existing `mobi.phosh.shell` and `screen-keyboard-enabled` keys preserved).
+- **`debian-s10-finger-verify` dry-run (chroot, scratch `/tmp` dir, stubbed `systemctl reboot`):**
+  - Zero executable occurrences of `idle-delay 300` or `lock-enabled true` in
+    `/usr/local/sbin/debian-s10-finger-verify`.
+  - Dry-run on a scratch copy of the `300`/`true` `dconf` DB (both full script
+    flow and isolated post-window block after resetting to `300`/`true`) ended
+    with `idle-delay = uint32 0` and `lock-enabled = false`, while leaving live
+    `/var/lib/machines/debian-s10/var/log/debian-s10-finger-check/` empty.
+- **Unverified without reboot:** live Phosh idle behavior (`> 300` s on the real
+  panel) and `greetd` session startup on hardware can only be verified on the
+  next Debian boot.
+
+### Ride-along diagnosis: boot #3 `System clock synchronized: no`
+
+Read-only inspection of the Debian rootfs and persistent journal
+(`/var/lib/machines/debian-s10/var/log/journal/`) showed:
+
+- **Unit and config state:** `systemd-timesyncd` (`257.13-1~deb13u1`) is
+  `enabled` (`sysinit.target.wants/systemd-timesyncd.service`),
+  `/etc/systemd/timesyncd.conf` (`1076` B) is present with Debian defaults
+  (`FallbackNTP=0.debian.pool.ntp.org 1.debian.pool.ntp.org 2.debian.pool.ntp.org 3.debian.pool.ntp.org`),
+  `/usr/lib/systemd/ntp-units.d/80-systemd-timesync.list` is present
+  (`NTP service: active`), and `systemd-time-wait-sync` is `disabled` (Debian
+  default).
+- **Journal timing evidence:**
+  - In boot #3 (`2026-12-08`): `wlp1s0` activated at `21:36:46` UTC, DHCPv6
+    lease completed at `21:36:50` UTC, and the T0 `timedatectl` snapshot ran at
+    `21:36:58` UTC (reporting `System clock synchronized: no`). After three
+    initial NTP reply timeouts (`21:37:20..40`), `systemd-timesyncd` contacted
+    `2.debian.pool.ntp.org` and logged
+    `Initial clock synchronization to Tue 2026-12-08 21:37:41.369339 UTC` —
+    `43` s after the T0 snapshot.
+  - In the `2026-12-09` boot: `systemd-timesyncd` likewise logged
+    `Initial clock synchronization to Wed 2026-12-09 00:56:27.024661 UTC` via
+    `2.debian.pool.ntp.org` (`~41` s after unit start).
+- **Result:** No config file is missing and WLAN NTP synchronization already
+  succeeds; the boot #3 report line was a T0 sampling-timing artifact before
+  initial sync finished. No `systemd-timesyncd` changes were staged.
+
+## 11. Remaining out-of-scope gaps
 
 Not implemented or verified in this issue:
 
@@ -584,3 +683,4 @@ Not implemented or verified in this issue:
 - Sensors
 - Suspend / resume
 - Physical human finger touch (only synthetic `uinput` touch injection was verified)
+- Live post-boot kiosk idle/unlock verification (`> 300` s on hardware; chroot-verified only)
