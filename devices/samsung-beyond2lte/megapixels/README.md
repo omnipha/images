@@ -15,5 +15,10 @@ Debian `trixie` packages `libmegapixels1` (`0.2.1-1`, `pkg-config` `1.1.0`), `li
 ```sh
 sudo install -d -m 0755 /etc/megapixels/config
 sudo install -m 0644 samsung,beyond2lte.conf /etc/megapixels/config/samsung,beyond2lte.conf
+sudo install -m 0644 ../udev/90-beyond2lte-camera-flash.rules /etc/udev/rules.d/
+sudo udevadm control --reload
+sudo udevadm trigger --subsystem-match=leds --action=change
 megapixels-configlint /etc/megapixels/config/samsung,beyond2lte.conf
 ```
+
+`Rear`, `Wide`, and `Tele` configure `FlashPath: "/sys/class/leds/s2mpb02:strobe";`, which requires `CONFIG_LEDS_CLASS_FLASH=y` and `devm_led_classdev_flash_register()` in `s10-s2mpb02` plus `90-beyond2lte-camera-flash.rules` so users in the `video` group can write `flash_strobe`.
