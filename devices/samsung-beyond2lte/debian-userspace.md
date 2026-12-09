@@ -34,19 +34,33 @@ sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
 - `gnome-software` + `gnome-software-plugin-deb` + `packagekit` provide GUI app discovery and OS updates alongside `unattended-upgrades`.
 - `appstream` metadata cache refreshed cleanly (`Metadata cache was updated successfully`).
 
-## 3. Session Drop-In Permissions
+## 3. Session Drop-In Permissions & Lockscreen
 
 Ensure `/etc/systemd/user/deck.service.d` is world-readable (`0755`, drop-in `0644`) so the `debian` (`uid 1000`) systemd user manager loads [systemd/mobi.phosh.Shell-unlocked.conf](systemd/mobi.phosh.Shell-unlocked.conf) directly via `deck.service` (remove any legacy `90-unlocked.conf` pointing to `phosh -U`).
 
-## 4. Measured Baseline on `mb007` (2026-12-09)
+[kiosk-session/omnipha-ui-session](kiosk-session/omnipha-ui-session) sets `org.gnome.desktop.screensaver lock-enabled=false` and `mobi.phosh.shell.lockscreen require-unlock=false` while the `debian` user password is locked (`L`), so DPMS idle blanking (`idle-delay=300`) works and manual `Lock` shows a swipe-to-unlock screen instead of an unusable password keypad.
+
+## 4. Haptic-Only Feedback (`feedbackd` + `max77693-haptic`)
+
+Installed `feedbackd` (`0.8.2-1`), `feedbackd-common` (`0.8.2-1`), and `feedbackd-device-themes` (`0.8.3-2`) with `--no-install-recommends`:
+- [udev/90-feedbackd.rules](udev/90-feedbackd.rules) (`/etc/udev/rules.d/90-feedbackd.rules`) tags `ATTRS{name}=="max77693-haptic"` (`/dev/input/event0`) with `TAG+="uaccess", ENV{FEEDBACKD_TYPE}="vibra"` and omits `*:torch` `fbd-ledctrl` (no `ledtrig-pattern` in kernel; camera torch is managed by `deck` via `logind` `SetBrightness` on `white:torch`).
+- [kiosk-session/90_beyond2lte_feedbackd.gschema.override](kiosk-session/90_beyond2lte_feedbackd.gschema.override) (`/usr/share/glib-2.0/schemas/`) and `omnipha-ui-session` enforce `org.sigxcpu.feedbackd` `profile='quiet'` and `prefer-flash=false` (haptic only, no audio output).
+
+## 5. Boot Health Gate & Verification Helpers
+
+Updated [boot-verify/debian-s10-boot-health-gate](boot-verify/debian-s10-boot-health-gate), [boot-verify/debian-s10-verify](boot-verify/debian-s10-verify), [kiosk-session/debian-s10-finger-verify](kiosk-session/debian-s10-finger-verify), and [completion-pipeline/debian-s10-complete-after-tap](completion-pipeline/debian-s10-complete-after-tap) to check renamed `keel`, `deck`, and `rudder` processes (with `phoc`/`phosh`/`phosh-osk-stevia` fallbacks).
+
+## 6. Measured Baseline on `mb007` (2026-12-09)
 
 - `journalctl -p err` after `greetd` restart: `-- No entries --` (`0` errors; `wireplumber` BlueZ endpoints registered; `spa.bluez5: BlueZ system service is not available` cleared).
 - `s10-bt-health`: `adapter=hci0`, `powered=yes`, `power_state=on`, `pairable=yes`, `bdaddr_class=valid-unicast-global`, `matches_target=yes`, `status=healthy`, `exit_code=0`; `bluetoothctl --timeout 5 scan on` discovered nearby devices.
 - GPU / Display: `keel` renders via `Mali-G76 (Panfrost)` (`OpenGL ES 3.1 Mesa 25.0.7-2+deb13u1`); `EGL_PLATFORM=gbm debian-s10-gpu-probe` `STATUS=PASS` (`15.729 ms`).
-- Brightness: `gsd-power` `StepUp`/`StepDown` verified (`30` -> `35` -> `30`, `/sys/class/backlight/s10-panel/actual_brightness` `78` -> `90` -> `78`).
+- Brightness & Torch: `gsd-power` `StepUp`/`StepDown` verified (`30` -> `35` -> `30`, `/sys/class/backlight/s10-panel/actual_brightness` `78` -> `90` -> `78`); `white:torch` `logind` `SetBrightness` (`0` -> `1` -> `0`) verified on `seat0`.
+- Haptics & Lockscreen: `feedbackd` opens `/dev/input/event0` (`max77693-haptic`) with `Profile='quiet'`, `fbcli -E button-pressed -t 1` and `notification-new-generic` pass with `0` warnings; `ScreenSaver.Lock` + swipe-up unlock verified via `grim`.
+- Boot health gate: `debian-s10-boot-health-gate --dry-run` `result=healthy action=healthy_noop` (`keel`, `deck`, `rudder` PIDs verified).
 - OSK & Apps: `grim` screenshots verified `kgx` + `rudder` terminal OSK (`sm.puri.OSK0` `Visible=true`) and `gnome-software --mode=updates` (`Up to Date`).
 
-## 5. Open Kernel Dependencies
+## 7. Open Kernel Dependencies
 
 - `omnipha/linux-samsung-s10-exynos9820#332`: `CONFIG_SECURITY_LANDLOCK` (`localsearch-3` extraction).
 - `omnipha/linux-samsung-s10-exynos9820#333`: `exynos9820-decon` DRM CRTC `GAMMA_LUT` (`gsd-color` Night Light).

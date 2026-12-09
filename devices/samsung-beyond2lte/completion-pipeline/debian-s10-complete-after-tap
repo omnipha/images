@@ -581,11 +581,16 @@ measure_debian_stability() {
             journal_err_count="$(printf '%s\n' "$journal_out" | grep -c . || true)"
         fi
         greetd_state="$(systemctl is-active greetd 2>&1 || true)"
-        phoc_pids="$(pgrep -u 1000 -x phoc 2>/dev/null | tr '\n' ' ' || true)"
-        phosh_pids="$(pgrep -u 1000 -x phosh 2>/dev/null | tr '\n' ' ' || true)"
-        osk_pids="$(pgrep -u 1000 -f 'phosh-osk-stevia' 2>/dev/null | tr '\n' ' ' || true)"
+        keel_pids="$(pgrep -u 1000 -x keel 2>/dev/null || pgrep -u 1000 -x phoc 2>/dev/null || true)"
+        keel_pids="$(printf '%s' "$keel_pids" | tr '\n' ' ')"
+        deck_pids="$(pgrep -u 1000 -x deck 2>/dev/null || pgrep -u 1000 -x phosh 2>/dev/null || true)"
+        deck_pids="$(printf '%s' "$deck_pids" | tr '\n' ' ')"
+        osk_pids="$(pgrep -u 1000 -x rudder 2>/dev/null || pgrep -u 1000 -f 'phosh-osk-stevia' 2>/dev/null || true)"
+        osk_pids="$(printf '%s' "$osk_pids" | tr '\n' ' ')"
+        phoc_pids="$keel_pids"
+        phosh_pids="$deck_pids"
         compositor_ok=0
-        if [ "$greetd_state" = "active" ] && [ -n "$phoc_pids" ] && [ -n "$phosh_pids" ] && [ -S /run/user/1000/wayland-0 ]; then
+        if [ "$greetd_state" = "active" ] && [ -n "$keel_pids" ] && [ -n "$deck_pids" ] && [ -S /run/user/1000/wayland-0 ]; then
             compositor_ok=1
         fi
     fi

@@ -32,7 +32,7 @@ echo "debian-s10 finger touch verification started at $(date -Is)" > "$REPORT"
 
 # Wait for keel/deck Wayland session
 for i in $(seq 1 60); do
-    if [ -S /run/user/1000/wayland-0 ] && [ -S /run/user/1000/bus ] && pgrep -u 1000 -x phosh >/dev/null 2>&1; then
+    if [ -S /run/user/1000/wayland-0 ] && [ -S /run/user/1000/bus ] && { pgrep -u 1000 -x deck >/dev/null 2>&1 || pgrep -u 1000 -x phosh >/dev/null 2>&1; }; then
         break
     fi
     sleep 0.5
@@ -67,7 +67,7 @@ echo "WINDOW_SEC=$WINDOW_SEC MIN_TAPS=$MIN_TAPS TARGET_TAPS=$TARGET_TAPS" >> "$R
 systemctl is-system-running >> "$REPORT" 2>&1 || true
 systemctl --failed --no-pager >> "$REPORT" 2>&1 || true
 sudo -u debian env XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 wlr-randr >> "$REPORT" 2>&1 || true
-ps -o pid,ppid,rss,etime,args -C phoc,phosh,phosh-osk-stevia >> "$REPORT" 2>&1 || true
+ps -o pid,ppid,rss,etime,args -C keel,deck,rudder,phoc,phosh,phosh-osk-stevia >> "$REPORT" 2>&1 || true
 
 section "TOUCH DEVICE METADATA"
 udevadm info "$TOUCH_DEV" >> "$REPORT" 2>&1 || true
