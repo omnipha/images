@@ -1107,7 +1107,76 @@ without writing):
   - Disabled `debian-s10-finger-verify.service`: `gate_allowed=False`, `gate_reason=finger_verify=not_enabled_in_graphical_target`, `action=blocked`, temp `ubootefi.var` stayed `3d85559fa46e64a5a2c44edee7cbbab5`.
   - `LoaderEntryDefault=debian-s10.conf` set: `gate_allowed=False`, `gate_reason=loader_entry_default_set=debian-s10.conf`, `action=blocked`, temp `ubootefi.var` stayed `c9e9d904eae5f593dbe5621390ccee12`.
 
-## 15. Remaining out-of-scope gaps
+## 15. Headless GLES2/Panfrost readiness probe (#27, Refs #13)
+
+> [!IMPORTANT]
+> **Additive chroot verification only (no reboot, no `/boot` writes):** This
+> standalone GPU probe does not modify `debian-s10-finger-verify`,
+> `debian-s10-complete-after-tap`, `omnipha-ui-session`, or any boot file.
+> `/boot/ubootefi.var` remains armed (`7aeb485e79de437098365ab235a9b722`, `1336` B,
+> `LoaderEntryOneShot=debian-s10.conf`), and `#13` remains open pending a
+> physical human finger tap.
+
+### Staged binary & committed source
+
+- **Committed source (byte-identical via `cmp -s`):**
+  [debian-s10-gpu-probe.c](gpu/debian-s10-gpu-probe.c)
+  (`<- /var/lib/machines/debian-s10/usr/local/src/debian-s10-gpu-probe.c`,
+  `12506` B, `0644`, MD5 `3617d49ff79cb4f1c5c1a8875025423c`).
+- **Compiled binary (stays staged-only, not committed):**
+  `/var/lib/machines/debian-s10/usr/local/bin/debian-s10-gpu-probe` (`73336` B,
+  `0755`, MD5 `a8bdfd82372fb98c36951f040c0a7885`), built inside
+  `chroot /var/lib/machines/debian-s10` with
+  `gcc -Wall -Wextra -Werror -O2 /usr/local/src/debian-s10-gpu-probe.c -o /usr/local/bin/debian-s10-gpu-probe -lEGL -lGLESv2`
+  (`ldd`: `libEGL.so.1`, `libGLESv2.so.2`, `libc.so.6`, `libGLdispatch.so.0`).
+
+### Measured chroot output (`EGL_PLATFORM=surfaceless`)
+
+Executed inside `unshare -m` with private bind mounts of `/dev`, `/sys`, and
+`/proc` into `/var/lib/machines/debian-s10` (`chroot ... env -i PATH=/usr/local/bin:/usr/bin:/bin EGL_PLATFORM=surfaceless /usr/local/bin/debian-s10-gpu-probe`, exit `0`):
+
+```text
+EGL_PLATFORM_ENV=surfaceless
+EGL_CLIENT_VERSION=1.5 libglvnd
+EGL_CLIENT_EXTENSIONS=EGL_EXT_device_base EGL_EXT_device_enumeration EGL_EXT_device_query EGL_EXT_platform_base EGL_KHR_client_get_all_proc_addresses EGL_EXT_client_extensions EGL_KHR_debug EGL_EXT_platform_device EGL_EXT_explicit_device EGL_EXT_platform_wayland EGL_KHR_platform_wayland EGL_EXT_platform_x11 EGL_KHR_platform_x11 EGL_EXT_platform_xcb EGL_MESA_platform_gbm EGL_KHR_platform_gbm EGL_MESA_platform_surfaceless
+EGL_INIT_VERSION=1.5
+EGL_VENDOR=Mesa Project
+EGL_VERSION=1.5
+EGL_CLIENT_APIS=OpenGL OpenGL_ES
+EGL_EXT_SURFACES=EGL_KHR_surfaceless_context
+EGL_CONFIG=id=17 rgba=8,8,8,8 depth=0 stencil=0 surface_type=0x1 renderable_type=0x4d
+SURFACE_MODE=pbuffer(64x64)
+GL_VENDOR=Mesa
+GL_RENDERER=Mali-G76 (Panfrost)
+GL_VERSION=OpenGL ES 3.1 Mesa 25.0.7-2+deb13u1
+GL_SHADING_LANGUAGE_VERSION=OpenGL ES GLSL ES 3.10
+READBACK_CORNER_RGBA=26,51,76,255
+READBACK_CENTER_RGBA=0,255,0,255
+FRAME_TIME_MS=7.947
+STATUS=PASS renderer="Mali-G76 (Panfrost)" surface=pbuffer
+```
+
+- **Fail-closed check (no DRI nodes):** running in a plain `chroot` without
+  `/dev/dri` mounted fell back to `GL_RENDERER=llvmpipe (LLVM 19.1.7, 128 bits)`
+  (`FRAME_TIME_MS=11.025`) and exited `1` with
+  `STATUS=FAIL reason=unexpected_non_panfrost_renderer`.
+
+### What this proves & what remains unverified until a real Debian boot
+
+- **Proved without a UI session:** Debian 13 (`trixie`) `arm64` userspace inside
+  `/var/lib/machines/debian-s10` (`libglvnd` `1.5` + Mesa `25.0.7-2+deb13u1`
+  `panfrost_dri.so`) initializes `Mali-G76 (Panfrost)` headless via
+  `EGL_PLATFORM=surfaceless` on `18500000.gpu` (`/dev/dri/renderD128`), selects an
+  `RGBA8888` `pbuffer(64x64)` config, compiles and links a GLES2 shader program,
+  clears (`26,51,76,255`), draws a centered quad (`0,255,0,255`), and reads back
+  pixels in `7.947` ms.
+- **Unverified until a real Debian boot:** running `debian-s10-gpu-probe`
+  inside a booted Debian userspace (outside the Nura-hosted `unshare -m` chroot)
+  and live Wayland/DRM KMS scanout on `DSI-1` (`exynos9820-decon`,
+  `1440x3040@60`) with `keel`/`deck`/`rudder` after `#13` physical finger-tap
+  completion.
+
+## 16. Remaining out-of-scope gaps
 
 Not implemented or verified in this issue:
 
