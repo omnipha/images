@@ -1414,7 +1414,45 @@ SUMMARY: os_id=debian boot_id=crit-sys effective_default=debian-s10.conf result=
   (including real `gpu-probe-debboot.txt` and `gpu-probe-restore.txt` capture
   after `#13` physical human finger-tap completion).
 
-## 18. Remaining out-of-scope gaps
+## 18. Touchscreen and SAR udev rules (Refs #13)
+
+Both device udev rules are installed live in
+`/var/lib/machines/debian-s10/etc/udev/rules.d/` (`0644`, `root:root`; active
+since boots #2 and #3, with `0644` permissions fixed prior to boot #3 as noted in
+Section 6) and are now committed as byte-identical (`cmp -s`) copies under
+`devices/samsung-beyond2lte/udev/`:
+
+- [90-beyond2lte-touchscreen.rules](udev/90-beyond2lte-touchscreen.rules)
+  (`<- /var/lib/machines/debian-s10/etc/udev/rules.d/90-beyond2lte-touchscreen.rules`,
+  `1795` B, `0644`, MD5 `8acff5f4661a40da0cab6db1da853950`): matches
+  `SUBSYSTEM=="input"`, `KERNEL=="event[0-9]*"`, `ATTRS{name}=="s6sy761"`, and
+  `ENV{ID_PATH}=="platform-104b0000.i2c"` when
+  `/sys/firmware/devicetree/base/compatible` contains `samsung,beyond2lte`, and
+  sets `ID_INPUT="1"`, `ID_INPUT_TOUCHSCREEN="1"`, `ID_INTEGRATION="internal"`,
+  and `LIBINPUT_CALIBRATION_MATRIX="1 0 0 0 1 0"` (identity matrix matching the
+  native portrait axes so wlroots/`phoc` does not double-rotate touch input).
+- [81-beyond2lte-sx9330.rules](udev/81-beyond2lte-sx9330.rules)
+  (`<- /var/lib/machines/debian-s10/etc/udev/rules.d/81-beyond2lte-sx9330.rules`,
+  `969` B, `0644`, MD5 `444c40f525ea25e2787d804d27e99aa8`): matches
+  `SUBSYSTEM=="iio"`, `ATTR{name}=="sx9330"`, and
+  `ENV{OF_COMPATIBLE_0}=="semtech,sx9330"` on `samsung,beyond2lte`, and clears
+  `IIO_SENSOR_PROXY_TYPE=""` (overriding `80-iio-sensor-proxy.rules`) because
+  `sx9330` is a capacitive SAR/grip sensor on the antenna frame rather than a
+  front-facing ear proximity sensor with `PROXIMITY_NEAR_LEVEL`.
+
+**Measured runtime properties & verification status:**
+
+- In boots #2 and #3 (`/var/log/debian-s10-boot-check-boot2/report.txt` and
+  `/var/log/debian-s10-boot-check/report.txt`), `udevadm` reported on
+  `/dev/input/event1` (`s6sy761`, `platform-104b0000.i2c`):
+  `ID_INPUT=1`, `ID_INPUT_TOUCHSCREEN=1`, `ID_INTEGRATION=internal`, and
+  `LIBINPUT_CALIBRATION_MATRIX=1 0 0 0 1 0` (alongside `WL_OUTPUT=DSI-1`).
+- Physical human finger touch on the real display remains **UNVERIFIED** until a
+  human taps during the armed `#13` window (`debian-s10-finger-check/STATUS`
+  absent; `/boot/ubootefi.var` remains armed at
+  `7aeb485e79de437098365ab235a9b722`, `1336` B).
+
+## 19. Remaining out-of-scope gaps
 
 Not implemented or verified in this issue:
 
