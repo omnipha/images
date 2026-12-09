@@ -85,3 +85,21 @@ Verified live on `mb007` (`7.2.0-rc2-g8701d290901f`, `omnipha/linux-samsung-s10-
   - Kept DPMS-blanked outputs in `GetCurrentState` (`logical_monitors`) and `GetResources` (`crtcs`), hardened `src/ambient.c` and `src/network-auth-manager.c`, and passed `66/66` meson tests; `gnome-control-center display` under `PowerSaveMode=3` ran cleanly without segfaulting.
 - **Audio sink mute persistence (`omnipha/deck#17`)**:
   - Fixed `PhoshAudioSettings` (`src/settings/audio-settings.c`) to sync `is-muted` before volume updates and guard `vol_bar_value_changed_cb()` with `self->setting_volume`, keeping `@DEFAULT_AUDIO_SINK@` `[MUTED]` (`0.59 [MUTED]`) across `systemctl restart greetd` (`T+6s` and `T+11s`).
+
+## 9. DECON0 Shadow-Sync / DPMS Fix & Sensor Hub (`s10-sensorhub` + `iio-sensor-proxy`) (`2026-12-09`)
+
+- **Kernel `7.2.0-rc2-g862391494461` (`omnipha/linux-samsung-s10-exynos9820#338`) promoted to `debian-s10.conf`**:
+  - Completes `crtc->state->event` in `s10_decon_disable()` when `!active`, keeps `DPP_HDR_SEL` steady on `HDR_PATH_MCD` after `s10_decon_wait_frame_done()` in `probe()`, and toggles gamma/color bypass via shadowed `MCD_CM_CON`/`MCD_CM_TMS`.
+  - Measured live on `mb007` (`7.2.0-rc2-g862391494461`):
+    - `systemctl is-system-running` = `running`, `0` failed system/user units, `journalctl -b -p err` empty.
+    - `5/5` `PowerSaveMode` `3 -> 0` cycles passed cleanly (`panel_on=0 bl_power=4` -> `panel_on=1 bl_power=0`, `frame_done_seq` ~60 Hz, `grim` wake screenshot verified), and `gnome-control-center display` under `PowerSaveMode=3` did not crash.
+    - `5/5` consecutive `systemctl restart greetd` cycles passed with zero DECON stalls (`dpp_enable=0x00000801`/`0x00000805`, `shadow_update_req=0x00000000`, `frame_done_seq` `62-63` Hz, `@DEFAULT_AUDIO_SINK@` `0.59 [MUTED]` on every cycle), `s10-panel` brightness writes (`90`/`78`) and Night Light `GAMMA_LUT` toggle verified, and zero `dmesg` `flip_done`/warning messages.
+    - Promoted `7.2.0-rc2-g862391494461` to `/boot/loader/entries/debian-s10.conf` (keeping `debian-s10-prev-f137a212d.conf`, `pmos-s10-prod-c08cce262.conf`, and untouched `safemode.conf`).
+
+- **BCM47752 Sensor Hub (`s10-sensorhub`) & `iio-sensor-proxy` (`3.7-3`)**:
+  - Installed `iio-sensor-proxy` (`3.7-3`, `--no-install-recommends`), bind-mounted device-local `/mnt/nura/opt/android-root` read-only at `/opt/android-root` via `/etc/fstab` (`bind,ro,nofail,x-systemd.requires-mounts-for=/mnt/nura`), installed `lhd-libpropshim.so` to `/usr/local/sbin/lhd-libpropshim.so`, and installed/enabled `s10-sensorhub.service` (`tools/s10-gnss` `make install-sensorhub`).
+  - Measured live on `mb007`:
+    - `s10-sensorhub.service` and `iio-sensor-proxy.service` both `active (running)`; `dmesg` confirms `bcm_sensorhub_a1.patch` (`909780` B) loaded, `ESW:READY`, `SSP IIO bridge ready (whoami=0x55 fw=22072000 scanning=0x00050f773f07f6bf)`.
+    - All 6 SSP IIO devices registered under `/sys/bus/iio/devices/` and returned live readings: `ssp-bcm477x-accel` (`in_mount_matrix: -1, 0, 0; 0, 1, 0; 0, 0, -1`), `ssp-bcm477x-gyro`, `ssp-bcm477x-magn`, `ssp-bcm477x-press`, `ssp-bcm477x-prox` (`nearlevel=128`), and `ssp-bcm477x-als`.
+    - `net.hadess.SensorProxy` exposed `HasAccelerometer=true` (`AccelerometerTilt='face-up'`), `HasAmbientLight=true` (`LightLevel=43.0` lux), `HasProximity=true` (`ProximityNear=false`), and `deck` streamed live sensor RPCs (`rx_sensor_rpcs` `+50` in `2 s`, `0` CRC/escape/overflow/drop errors in `bbd_stats`).
+    - Verified `3/3` `PowerSaveMode` `3 -> 0` cycles, `ambient-enabled` toggle, and `systemctl restart s10-sensorhub` cleanly re-registering all 6 IIO sensors (`journalctl -b -p err` empty, `wpctl` `0.59 [MUTED]`). Physical device rotation and hand-cover proximity remain unmeasured over SSH.
