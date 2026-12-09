@@ -871,18 +871,18 @@ with `cmp -s`):
   - Finger evidence lives in `/var/lib/machines/debian-s10/var/log/debian-s10-finger-check/`
     (currently empty, `0755 root:root`).
 
-### Staged pipeline helpers intentionally NOT in this repo yet
+### Committed pipeline and boot helpers (byte-identical copies)
 
-The four staged helpers below exist inside `/var/lib/machines/debian-s10` and are
-**intentionally not committed to this repository yet** (MD5s measured read-only
-via `sudo cp` to `/tmp` + `md5sum`):
+The four staged helpers below from `/var/lib/machines/debian-s10` are now
+committed byte-identically to this repository (every copy verified with
+`sudo cmp -s` and matching MD5):
 
-| Helper | Staged path inside `/var/lib/machines/debian-s10` | Size (B) | MD5 |
-| --- | --- | --- | --- |
-| `debian_s10_ubootefi.py` | `/usr/local/lib/debian_s10_ubootefi.py` | `9425` | `997212bc59d278cb760615f8cf507229` |
-| `debian-s10-make-default` | `/usr/local/sbin/debian-s10-make-default` | `6083` | `da748b19d76f106dcaae93dea03f90d2` |
-| `debian-s10-rollback-nura` | `/usr/local/sbin/debian-s10-rollback-nura` | `6099` | `6f8d1bbeb739838960d4ee901365370a` |
-| `debian-s10-verify` | `/usr/local/sbin/debian-s10-verify` | `6009` | `0e73e99efa01991402b3c818962945af` |
+| Helper | Repo path | Staged path inside `/var/lib/machines/debian-s10` | Size (B) | MD5 |
+| --- | --- | --- | --- | --- |
+| `debian_s10_ubootefi.py` | [lib/debian_s10_ubootefi.py](lib/debian_s10_ubootefi.py) | `/usr/local/lib/debian_s10_ubootefi.py` | `9425` | `997212bc59d278cb760615f8cf507229` |
+| `debian-s10-make-default` | [completion-pipeline/debian-s10-make-default](completion-pipeline/debian-s10-make-default) | `/usr/local/sbin/debian-s10-make-default` | `6083` | `da748b19d76f106dcaae93dea03f90d2` |
+| `debian-s10-rollback-nura` | [completion-pipeline/debian-s10-rollback-nura](completion-pipeline/debian-s10-rollback-nura) | `/usr/local/sbin/debian-s10-rollback-nura` | `6099` | `6f8d1bbeb739838960d4ee901365370a` |
+| `debian-s10-verify` | [boot-verify/debian-s10-verify](boot-verify/debian-s10-verify) | `/usr/local/sbin/debian-s10-verify` | `6009` | `0e73e99efa01991402b3c818962945af` |
 
 ### After-reboot checklist addition (pending the next real boot)
 
@@ -905,7 +905,100 @@ via `sudo cp` to `/tmp` + `md5sum`):
   re-arm the one-shot with [debian-s10-arm-oneshot](arm-oneshot/debian-s10-arm-oneshot)
   before the next attempt.
 
-## 13. Remaining out-of-scope gaps
+## 13. Pre-tap readiness verification & timeout contract (#13)
+
+Read-only verification pass executed on `mb007` at `2026-12-09 04:52 UTC` (no
+reboot, no writes to `/boot`, no modifications inside
+`/var/lib/machines/debian-s10`):
+
+### Live `/boot` state (measured as root)
+
+- `/boot/ubootefi.var`: `1336` B, MD5 `7aeb485e79de437098365ab235a9b722`, mtime
+  `2026-12-09 02:44:38 +0000`; parsed valid with `LoaderEntryOneShot='debian-s10.conf'`
+  present, `LoaderEntryDefault` absent, and `effective_default='pmos-s10-prod-c08cce262.conf'`.
+- `/boot/ubootefi.var.orig`: `1232` B, MD5 `3d85559fa46e64a5a2c44edee7cbbab5`,
+  mtime `2026-12-08 20:35:16 +0000`.
+- `/boot/ubootefi.var.bak-20261209T024439Z`: `1232` B, MD5
+  `3d85559fa46e64a5a2c44edee7cbbab5`, mtime `2026-12-09 02:44:38 +0000`.
+- `/boot/loader/loader.conf`: `65` B, MD5 `81d64989ce41b16d6b9bcf80d8256b7c`,
+  mtime `2026-12-07 02:58:24 +0000` (`default pmos-s10-prod-c08cce262.conf`,
+  `timeout 30`, `console-mode max`).
+- `/boot/loader/entries/debian-s10.conf`: `555` B, MD5 `8b9766dd8d5faa832fec81784051efd2`,
+  mtime `2026-12-08 21:30:34 +0000`.
+- `/boot/loader/entries/pmos-mb007.conf`: `571` B, MD5 `5f16f791f4bd5ebae114b14592def533`,
+  mtime `2026-12-07 08:53:08 +0000`.
+- `/boot/loader/entries/pmos-s10-prod-c08cce262.conf`: `533` B, MD5 `2a916458013012642660872258d48794`,
+  mtime `2026-12-07 02:58:24 +0000`.
+- `/boot/loader/entries/safemode.conf`: `422` B, MD5 `51fb0408a791aa6c96e8a050e6105fbd`,
+  mtime `2026-11-13 15:02:00 +0000` (untouched).
+
+### Pipeline, Nura host & Debian rootfs readiness
+
+- **Pipeline state:** `/var/lib/machines/debian-s10/var/log/debian-s10-complete/STAGE`
+  is `WAIT` (`STATUS` absent; `report.txt` `178` B recording
+  `STAGE_RECORDED=WAIT at 2026-12-09T00:55:48+00:00`).
+  `/var/lib/machines/debian-s10/var/log/debian-s10-finger-check/` is an empty
+  directory (`0755`, `root:root`).
+- **Nura health & resume timer:** kernel `7.2.0-rc2-gc08cce262d6c`,
+  `systemctl is-system-running` = `running`, `0` failed units (`0 loaded units listed`),
+  uptime `3:23` (`04:52:05 UTC`), `/sys/fs/pstore/` empty.
+  `debian-s10-complete-nura.timer` is `enabled` and `active (waiting)` since
+  `2026-12-09 01:28:48 UTC` (`OnBootSec=25s`, `OnUnitActiveSec=60s`,
+  `AccuracySec=5s`, guarded by `ConditionPathExists` on
+  `debian-s10-finger-check/STATUS` and `!debian-s10-complete/STATUS`).
+- **Debian rootfs units, overlay & kiosk dconf:**
+  - `graphical.target.wants/` links present for both
+    `debian-s10-finger-verify.service` and `debian-s10-complete.service`;
+    `timers.target.wants/debian-s10-complete.timer` present.
+  - Overlay binary `/var/lib/machines/debian-s10/usr/local/libexec/debian-s10-finger-overlay`:
+    `72864` B, mode `0755`, MD5 `35db9462eb0362966d08ff5a3de7fbc6`, mtime
+    `2026-12-09 00:16:38 +0000`.
+  - Read-only `gsettings get` in an isolated `unshare -m` chroot copy of
+    `/home/debian/.config/dconf/user` (`1510` B, `0664`, `1000:1000`, MD5
+    `c3e2323c5f435cc55161a17a969dbdc5`) returned `org.gnome.desktop.session idle-delay`
+    = `uint32 0` and `org.gnome.desktop.screensaver lock-enabled` = `false` (live
+    `dconf/user` MD5 and mtime `2026-12-09 03:53:24 +0000` unchanged).
+
+### Measured timeout & `STATUS` trigger contract
+
+Measured directly from [debian-s10-finger-verify](kiosk-session/debian-s10-finger-verify)
+(MD5 `5a4de2291ed73df2ea131bc10b423c8c`) and
+[debian-s10-complete-after-tap](completion-pipeline/debian-s10-complete-after-tap)
+(MD5 `59449638342b256acd5c555ab835ddd9`):
+
+- **Window persistence & archiving:** `debian-s10-finger-verify` (`WINDOW_SEC=1800`,
+  `MIN_TAPS=1`, `TARGET_TAPS=5`) remains enabled in `graphical.target.wants/` and
+  re-runs on every Debian boot unless `/var/log/debian-s10-finger-check/STATUS`
+  already matches `^STATUS=done([[:space:]]|$)`. Any non-empty leftover capture
+  directory is moved to `${OUT}.prev-<YYYYMMDDTHHMMSSZ>` before starting a new
+  capture.
+- **Tap success (`REAL_TAP_OK=1`):** requires `FINAL_TAPS >= 1`,
+  `GDK_TOUCH_BEGIN >= 1` and `GDK_TOUCH_END >= 1` in `gdk-events.log`, and
+  either `ABS_MT_POSITION_X >= 1` in `evtest-s6sy761.log` or `TOUCH_DOWN >= 1` in
+  `libinput-s6sy761.log`. Writes `STATUS=done` and
+  `DONE_TAPS <FINAL_TAPS> <ISO-timestamp>` to
+  `/var/log/debian-s10-finger-check/STATUS`, preserves `idle-delay 0` /
+  `lock-enabled false`, syncs, and executes `systemctl reboot` back to Nura.
+- **Timeout (`REAL_TAP_OK=0`):** writes `STATUS=timeout` and
+  `TIMEOUT_TAPS <FINAL_TAPS> <ISO-timestamp>` to
+  `/var/log/debian-s10-finger-check/STATUS`, captures `screen-3-timeout.png`
+  when `$OUT/taps_timeout` exists, preserves `idle-delay 0` /
+  `lock-enabled false`, syncs, and executes `systemctl reboot` back to Nura
+  default (so a blind reboot self-heals).
+- **Only trigger for `complete-after-tap`:** `has_finger_evidence()` requires
+  **both** `^STATUS=done([[:space:]]|$)` in `debian-s10-finger-check/STATUS` and
+  `^real_tap_ok=1([[:space:]]|$)` in `debian-s10-finger-check/report.txt`.
+  `STATUS=done` (paired with `real_tap_ok=1`) is the only trigger that advances
+  `STAGE=WAIT` to `STAGE=ARMED -> DEFAULT -> ...`; `STATUS=timeout` fails
+  `has_finger_evidence()` and leaves `complete-after-tap` inert at `STAGE=WAIT`
+  without mutating `/boot/ubootefi.var` or any loader entry.
+- **Re-arming after timeout:** booting Debian via `LoaderEntryOneShot=debian-s10.conf`
+  consumes the one-shot variable, returning subsequent boots to Nura default
+  (`pmos-s10-prod-c08cce262.conf`); re-arming the next tap window requires
+  explicitly running [debian-s10-arm-oneshot](arm-oneshot/debian-s10-arm-oneshot)
+  on Nura (no automatic re-arm timer or loop exists).
+
+## 14. Remaining out-of-scope gaps
 
 Not implemented or verified in this issue:
 
