@@ -790,7 +790,122 @@ The existing next-reboot checklist stays valid without modification:
   - `/boot/loader/entries/pmos-s10-prod-c08cce262.conf`: `2a916458013012642660872258d48794` (`533` B, `2026-12-07 02:58:24 +0000`)
   - `/boot/loader/entries/safemode.conf`: `51fb0408a791aa6c96e8a050e6105fbd` (`422` B, `2026-11-13 15:02:00 +0000`)
 
-## 12. Remaining out-of-scope gaps
+## 12. Completion pipeline systemd wiring & Nura resume timer (#13)
+
+> [!IMPORTANT]
+> **Measured-only status:**
+> - **No reboot was performed and no `/boot` write occurred** — `/boot/ubootefi.var`
+>   remains armed (`7aeb485e79de437098365ab235a9b722`, `1336` B,
+>   `LoaderEntryOneShot=debian-s10.conf`), `/boot/ubootefi.var.orig`
+>   (`3d85559fa46e64a5a2c44edee7cbbab5`, `1232` B), `/boot/loader/loader.conf`
+>   (`81d64989ce41b16d6b9bcf80d8256b7c`, `65` B), and all 4 entries (including
+>   `safemode.conf` `51fb0408a791aa6c96e8a050e6105fbd`, mtime `2026-11-13`)
+>   are unchanged.
+> - **Still pending the next real boot:** physical human finger touch on
+>   `s6sy761`, live pipeline transitions (`ARMED -> DEFAULT -> DEBBOOT -> ROLLBACK -> RESTORE -> COMPLETE`),
+>   and live `DEBBOOT`/`RESTORE` kiosk evidence capture.
+
+### Committed reproducibility files (byte-identical copies)
+
+The following staged configuration, systemd unit/timer, and overlay source files
+from `/var/lib/machines/debian-s10` are committed byte-identically (verified
+with `cmp -s`):
+
+- **[debian-s10-finger-overlay.c](kiosk-session/debian-s10-finger-overlay.c)**
+  (`<- /usr/local/src/debian-s10-finger-overlay.c`, `16884` B, MD5
+  `08c29b785c899166b0712462884ac6eb`):
+  - **Compiled ELF stays staged-only (not committed):**
+    `/var/lib/machines/debian-s10/usr/local/libexec/debian-s10-finger-overlay`
+    (`72864` B, MD5 `35db9462eb0362966d08ff5a3de7fbc6`), built against GTK3 /
+    GDK Wayland and Cairo (`libgtk-3.so.0`, `libgdk-3.so.0`, `libcairo.so.2`,
+    `libwayland-client.so.0`).
+  - **Source contract:** accepts `$OUT` (log directory), `target_taps` (`5`),
+    and `timeout_sec` (`1800`); writes `overlay_ready`, `tap_count`,
+    `tap_completed`, `taps_done`, and `taps_timeout` into `$OUT`; logs GDK
+    events (`OVERLAY_START`, `GDK_TOUCH_BEGIN`, `GDK_TOUCH_UPDATE`,
+    `GDK_TOUCH_END`, `GDK_TOUCH_CANCEL`, `GDK_BUTTON_PRESS`, `OVERLAY_EXIT`) to
+    `$OUT/gdk-events.log`; displays `"Taps: %d (min %d OK) COMPLETE - Rebooting to Nura..."`
+    on completion and `"TIMEOUT (0 taps) - Rebooting to Nura..."` on timeout.
+- **[debian-s10-finger-verify.service](systemd/debian-s10-finger-verify.service)**
+  (`<- /etc/systemd/system/debian-s10-finger-verify.service`, `288` B, MD5
+  `ff3a3eaf6d3fa00d1a786899e95de134`).
+- **[debian-s10-complete.service](systemd/debian-s10-complete.service)**
+  (`<- /etc/systemd/system/debian-s10-complete.service`, `308` B, MD5
+  `26d477428df3645b06468782d722835b`).
+- **[debian-s10-complete.timer](systemd/debian-s10-complete.timer)**
+  (`<- /etc/systemd/system/debian-s10-complete.timer`, `224` B, MD5
+  `74681342f30233a30a0b685884ff695c`).
+- **[greetd-config.toml](kiosk-session/greetd-config.toml)**
+  (`<- /etc/greetd/config.toml`, `188` B, MD5
+  `b290ddb04b8c7f12121cb1b42410cf08`), documenting `keel` (`greetd`) wiring
+  (`vt = 7`, `initial_session` and `default_session` running
+  `/usr/local/libexec/omnipha-ui-session` as user `debian`).
+
+### Systemd wiring & Nura resume timer
+
+- **Debian boots:**
+  - `debian-s10-finger-verify.service` (enabled in `graphical.target.wants/`,
+    `After=graphical.target network-online.target ssh.service greetd.service`,
+    `ExecStart=/usr/local/sbin/debian-s10-finger-verify`).
+  - `debian-s10-complete.service` (enabled in `graphical.target.wants/`,
+    `Type=oneshot`, `TimeoutStartSec=120`,
+    `ExecStart=/usr/local/sbin/debian-s10-complete-after-tap`) and
+    `debian-s10-complete.timer` (enabled in `timers.target.wants/`,
+    `OnBootSec=60s`, `OnUnitActiveSec=60s`, `AccuracySec=5s`).
+- **Nura (`mb007`) resume timer:**
+  - `debian-s10-complete-nura.timer` (active on Nura since
+    `2026-12-09 01:28:48 UTC`, verified `active (waiting)` this turn with next
+    trigger `2026-12-09 04:39:31 UTC`) runs every `60s` (`OnBootSec=25s`,
+    `OnUnitActiveSec=60s`, `AccuracySec=5s`) to trigger
+    `debian-s10-complete-nura.service` (`TimeoutStartSec=120`,
+    `ExecStart=/var/lib/machines/debian-s10/usr/local/sbin/debian-s10-complete-after-tap --root /var/lib/machines/debian-s10`).
+  - Both `debian-s10-complete-nura.timer` and
+    `debian-s10-complete-nura.service` enforce
+    `ConditionPathExists=/var/lib/machines/debian-s10/var/log/debian-s10-finger-check/STATUS`
+    and
+    `ConditionPathExists=!/var/lib/machines/debian-s10/var/log/debian-s10-complete/STATUS`.
+- **State and evidence directories:**
+  - Completion state lives in `/var/lib/machines/debian-s10/var/log/debian-s10-complete/`
+    (`STAGE` currently `WAIT`, `report.txt` recording
+    `STAGE_RECORDED=WAIT at 2026-12-09T00:55:48+00:00`).
+  - Finger evidence lives in `/var/lib/machines/debian-s10/var/log/debian-s10-finger-check/`
+    (currently empty, `0755 root:root`).
+
+### Staged pipeline helpers intentionally NOT in this repo yet
+
+The four staged helpers below exist inside `/var/lib/machines/debian-s10` and are
+**intentionally not committed to this repository yet** (MD5s measured read-only
+via `sudo cp` to `/tmp` + `md5sum`):
+
+| Helper | Staged path inside `/var/lib/machines/debian-s10` | Size (B) | MD5 |
+| --- | --- | --- | --- |
+| `debian_s10_ubootefi.py` | `/usr/local/lib/debian_s10_ubootefi.py` | `9425` | `997212bc59d278cb760615f8cf507229` |
+| `debian-s10-make-default` | `/usr/local/sbin/debian-s10-make-default` | `6083` | `da748b19d76f106dcaae93dea03f90d2` |
+| `debian-s10-rollback-nura` | `/usr/local/sbin/debian-s10-rollback-nura` | `6099` | `6f8d1bbeb739838960d4ee901365370a` |
+| `debian-s10-verify` | `/usr/local/sbin/debian-s10-verify` | `6009` | `0e73e99efa01991402b3c818962945af` |
+
+### After-reboot checklist addition (pending the next real boot)
+
+- **Expected `STAGE` transitions:** once physical tap evidence is captured
+  (`STATUS=done` and `real_tap_ok=1`), `/var/lib/machines/debian-s10/var/log/debian-s10-complete/STAGE`
+  is expected to advance through
+  `WAIT -> ARMED -> DEFAULT -> DEBBOOT -> ROLLBACK -> RESTORE -> COMPLETE`,
+  ending with `STATUS=complete` in
+  `/var/lib/machines/debian-s10/var/log/debian-s10-complete/STATUS`.
+- **Expected `report.txt` kiosk evidence fields:** during `STAGE 4: DEBBOOT`
+  and `STAGE 6: RESTORE` stability checks (`T >= 600` s),
+  `/var/lib/machines/debian-s10/var/log/debian-s10-complete/report.txt` records
+  `kiosk_gsettings_idle_delay`, `kiosk_gsettings_lock_enabled`,
+  `timedatectl_clock_sync`, `timedatectl_ntp_service`, `kiosk_screenshot`
+  (`screen-kiosk-unlocked.png`), and `kiosk_evidence=ok`.
+- **Timeout path:** if the human misses the `1800` s tap window,
+  `debian-s10-finger-verify` writes `STATUS=timeout` into
+  `/var/log/debian-s10-finger-check/STATUS` and reboots back to Nura; the
+  completion pipeline stays at `STAGE=WAIT` without mutating boot entries;
+  re-arm the one-shot with [debian-s10-arm-oneshot](arm-oneshot/debian-s10-arm-oneshot)
+  before the next attempt.
+
+## 13. Remaining out-of-scope gaps
 
 Not implemented or verified in this issue:
 
