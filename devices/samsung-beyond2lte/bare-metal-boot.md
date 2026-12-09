@@ -525,7 +525,8 @@ Verified against a temporary copy of `/boot/ubootefi.var` inside
 
 Executed `sudo -n /var/lib/machines/debian-s10/usr/local/sbin/debian-s10-arm-oneshot`
 once against live `/boot/ubootefi.var` (created backup
-`/boot/ubootefi.var.bak-20261209T024439Z`, `1232` B):
+`/boot/ubootefi.var.bak-20261209T024439Z`, `3d85559fa46e64a5a2c44edee7cbbab5`,
+`1232` B):
 
 - `/boot/ubootefi.var`: `7aeb485e79de437098365ab235a9b722` (`1336` B,
   `LoaderEntryOneShot=present(debian-s10.conf)`, `reparse_crc_ok: True`,
@@ -542,6 +543,36 @@ once against live `/boot/ubootefi.var` (created backup
   (`533` B, mtime `2026-12-07 02:58:24 +0000`, unchanged).
 - `/boot/loader/entries/safemode.conf`: `51fb0408a791aa6c96e8a050e6105fbd` (`422` B,
   mtime `2026-11-13 15:02:00 +0000`, unchanged).
+
+### Current armed state & next-reboot handoff (#13)
+
+- **Physical finger touch is STILL UNVERIFIED:** no physical human finger tap
+  on the `s6sy761` touchscreen panel has been measured yet (only synthetic
+  `uinput` touch injection has been verified).
+- **Current armed one-shot state (verified live before handoff, no reboot performed):**
+  - `/boot/ubootefi.var`: `7aeb485e79de437098365ab235a9b722` (`1336` B,
+    `LoaderEntryOneShot=debian-s10.conf` armed).
+  - `/boot/ubootefi.var.bak-20261209T024439Z`: `3d85559fa46e64a5a2c44edee7cbbab5`
+    (`1232` B).
+  - `/boot/ubootefi.var.orig`: `3d85559fa46e64a5a2c44edee7cbbab5` (`1232` B,
+    mtime `2026-12-08 20:35:16 +0000`, untouched).
+  - Effective default remains `pmos-s10-prod-c08cce262.conf`
+    (`/boot/loader/loader.conf`: `81d64989ce41b16d6b9bcf80d8256b7c`, `65` B);
+    all 4 menu entry files remain untouched, including `safemode.conf`
+    (`51fb0408a791aa6c96e8a050e6105fbd`, `422` B, mtime `2026-11-13 15:02:00 +0000`).
+- **Capture & completion pipeline readiness:**
+  - `/var/lib/machines/debian-s10/var/log/debian-s10-finger-check/` is empty
+    (`0755`, `root:root`) and ready for a fresh capture.
+  - `debian-s10-finger-verify.service` and `debian-s10-complete.service` are
+    enabled in the Debian rootfs, and `debian-s10-complete-nura.timer` is
+    `active` on Nura; the completion pipeline remains at `STAGE=WAIT`
+    (`ARMED..COMPLETE` have not run on real hardware).
+- **Next reboot behavior:** the next `mb007` reboot will consume
+  `LoaderEntryOneShot=debian-s10.conf`, boot Debian, and immediately start the
+  `1800` s physical finger-tap capture window (`>= 1` real `s6sy761` tap
+  satisfies #13 capture gating; a human should be at the screen within
+  `1800` s to tap, or the timeout will reboot back to the untouched Nura
+  default).
 
 ## 10. Remaining out-of-scope gaps
 
