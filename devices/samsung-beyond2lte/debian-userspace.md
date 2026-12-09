@@ -1,6 +1,6 @@
 # samsung-beyond2lte: Debian trixie userspace (Bluetooth, apps, updates, session polish)
 
-Reproducible configuration and live measurements on `mb007` (`Debian GNU/Linux 13 (trixie)`, kernel `7.2.0-rc2-gc08cce262d6c`, `keel` + `deck` + `rudder`).
+Reproducible configuration and live measurements on `mb007` (`Debian GNU/Linux 13 (trixie)`, kernels `7.2.0-rc2-gc08cce262d6c` / `7.2.0-rc2-g8701d290901f`, `keel` + `deck` + `rudder`).
 
 ## 1. Bluetooth (`bluez` + `s10-bt`)
 
@@ -40,7 +40,8 @@ Ensure `/etc/systemd/user/deck.service.d` is world-readable (`0755`, drop-in `06
 
 - [kiosk-session/90_beyond2lte_deck.gschema.override](kiosk-session/90_beyond2lte_deck.gschema.override) (`/usr/local/share/glib-2.0/schemas/`) sets the default `mobi.phosh.shell.plugins:Phosh` `quick-settings` list to `['dark-mode-quick-setting', 'screenshot-quick-setting', 'caffeine-quick-setting', 'wifi-hotspot-quick-setting', 'location-quick-setting']`.
 - [kiosk-session/90_beyond2lte_feedbackd.gschema.override](kiosk-session/90_beyond2lte_feedbackd.gschema.override) (`/usr/share/glib-2.0/schemas/`) sets `org.gnome.desktop.interface:Phosh` `color-scheme='prefer-dark'` as the schema default instead of overwriting it on every login in `omnipha-ui-session`, allowing `dark-mode-quick-setting` toggles to persist across restarts.
-- [kiosk-session/omnipha-ui-session](kiosk-session/omnipha-ui-session) sets `org.gnome.desktop.screensaver lock-enabled=false` and `mobi.phosh.shell.lockscreen require-unlock=false` while the `debian` user password is locked (`L`), so DPMS idle blanking (`idle-delay=300`) works and manual `Lock` shows a swipe-to-unlock screen instead of an unusable password keypad.
+- [kiosk-session/omnipha-ui-session](kiosk-session/omnipha-ui-session) runs `xdg-user-dirs-update` synchronously, masks `user-dirs-update-gtk.desktop` and `xdg-user-dirs.desktop` (alongside redundant `gnome-keyring-*.desktop` launchers) so short-lived XDG autostart scopes do not fail, enforces `wpctl set-mute @DEFAULT_AUDIO_SINK@ 1` once the ALSA sink (`api.alsa.pcm.sink`) is active, and sets `org.gnome.desktop.screensaver lock-enabled=false` / `mobi.phosh.shell.lockscreen require-unlock=false` while the `debian` user password is locked (`L`), so DPMS idle blanking (`idle-delay=300`) works and manual `Lock` shows a swipe-to-unlock screen instead of an unusable password keypad.
+- [kiosk-session/default-keyboard](kiosk-session/default-keyboard) (`/etc/default/keyboard`) sets `XKBMODEL="pc105"` and `XKBLAYOUT="us"` so `systemd-localed` (`org.freedesktop.locale1`) reports valid non-empty `X11Layout`/`X11Model` properties.
 - [gmobile/samsung,beyond2lte.json](gmobile/samsung,beyond2lte.json) (`/usr/local/share/gmobile/display-panels/samsung,beyond2lte.json`) defines the `1440x3040` (`70x147 mm`, `border-radius: 120`) panel geometry and top-right dual-camera pill cutout (`1172..1388`, `38..134`) loaded by `deck`'s `PhoshLayoutManager` XDG data-dir fallback, keeping top-bar network/BT icons clear of the rounded corner and `[haptic] [battery] 97%` clear of the punch-hole cutout.
 
 ## 4. Haptic-Only Feedback (`feedbackd` + `max77693-haptic`)
@@ -64,8 +65,11 @@ Updated [boot-verify/debian-s10-boot-health-gate](boot-verify/debian-s10-boot-he
 - Boot health gate: `debian-s10-boot-health-gate --dry-run` `result=healthy action=healthy_noop` (`keel`, `deck`, `rudder` PIDs verified).
 - Display panel & `DisplayConfig.Luminance`: `org.gnome.Mutter.DisplayConfig` `Luminance` property returns `[{'connector': 'DSI-1', 'color-mode': 0, 'luminance': 100.0, 'default': 100.0}]`; `gnome-control-center display` opens with `0` `update_luminance` criticals; `grim` screenshot confirms top-bar indicators (`[haptic] [battery] 97%`) clear the `samsung,beyond2lte` top-right dual-camera cutout (`1172..1388`) and rounded corners.
 
-## 7. Open Kernel Dependencies
+## 7. Resolved Kernel Dependencies (`omnipha/linux-samsung-s10-exynos9820#335`)
 
-- `omnipha/linux-samsung-s10-exynos9820#332`: `CONFIG_SECURITY_LANDLOCK` (`localsearch-3` extraction).
-- `omnipha/linux-samsung-s10-exynos9820#333`: `exynos9820-decon` DRM CRTC `GAMMA_LUT` (`gsd-color` Night Light).
-- `omnipha/linux-samsung-s10-exynos9820#334`: disable `CONFIG_RT_GROUP_SCHED` (or enable `RT_GROUP_SCHED_DEFAULT_DISABLED`) for `rtkit-daemon` / PipeWire RT scheduling.
+Verified live on `mb007` (`7.2.0-rc2-g8701d290901f`, `omnipha/linux-samsung-s10-exynos9820` PR `#335` squash-merged to `main`):
+
+- `omnipha/linux-samsung-s10-exynos9820#332` (`CONFIG_SECURITY_LANDLOCK=y`): `/sys/kernel/security/lsm` includes `landlock`, `landlock_create_ruleset(NULL, 0, LANDLOCK_CREATE_RULESET_VERSION)` returns ABI `10`, and `localsearch-3.service` runs with zero Landlock errors.
+- `omnipha/linux-samsung-s10-exynos9820#333` (`exynos9820-decon` CRTC `GAMMA_LUT` via `MCD_HDR`): `CRTC 38` exposes `GAMMA_LUT` and `GAMMA_LUT_SIZE=256`, `org.gnome.Mutter.DisplayConfig NightLightSupported=true`, and Night Light (`3000K`) programs `GAMMA_LUT` (`[255]=(65280,47123,28240)`) with zero compositor or kernel errors.
+- `omnipha/linux-samsung-s10-exynos9820#334` (`# CONFIG_RT_GROUP_SCHED is not set`): `rtkit` (`0.13-5.1+b1`) installed; `rtkit-daemon` (`SCHED_RR` prio `99` canary/watchdog) and `org.freedesktop.RealtimeKit1.MakeThreadRealtime` (`SCHED_RR | SCHED_RESET_ON_FORK`, prio `10`) succeed for `debian` user systemd units with zero PipeWire `mod.rt` `RTKit` errors.
+- Boot health check on `7.2.0-rc2-g8701d290901f`: `systemctl is-system-running` = `running`, `0` failed system/user units, `journalctl -b -p err` empty (`-- No entries --`).
