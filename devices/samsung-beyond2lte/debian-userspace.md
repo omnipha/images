@@ -1,6 +1,6 @@
 # samsung-beyond2lte: Debian trixie userspace (Bluetooth, apps, updates, session polish)
 
-Reproducible configuration and live measurements on `mb007` (`Debian GNU/Linux 13 (trixie)`, kernels `7.2.0-rc2-gc08cce262d6c` / `7.2.0-rc2-g8701d290901f`, `keel` + `deck` + `rudder`).
+Reproducible configuration and live measurements on `mb007` (`Debian GNU/Linux 13 (trixie)`, kernels `7.2.0-rc2-gc08cce262d6c` / `7.2.0-rc2-g8701d290901f` / `7.2.0-rc2-gf137a212dca3`, `keel` + `deck` + `rudder`).
 
 ## 1. Bluetooth (`bluez` + `s10-bt`)
 
@@ -33,6 +33,7 @@ sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
 
 - `gnome-software` + `gnome-software-plugin-deb` + `packagekit` provide GUI app discovery and OS updates alongside `unattended-upgrades`.
 - `appstream` metadata cache refreshed cleanly (`Metadata cache was updated successfully`).
+- `libspa-0.2-libcamera` (`1.4.2-1`) installed (`--no-install-recommends`) so `wireplumber` initializes `libcamera v0.4.0` without missing `api.libcamera.enum.manager` SPA warnings.
 
 ## 3. Session Drop-In Permissions, Quick Settings & Lockscreen
 
@@ -73,3 +74,14 @@ Verified live on `mb007` (`7.2.0-rc2-g8701d290901f`, `omnipha/linux-samsung-s10-
 - `omnipha/linux-samsung-s10-exynos9820#333` (`exynos9820-decon` CRTC `GAMMA_LUT` via `MCD_HDR`): `CRTC 38` exposes `GAMMA_LUT` and `GAMMA_LUT_SIZE=256`, `org.gnome.Mutter.DisplayConfig NightLightSupported=true`, and Night Light (`3000K`) programs `GAMMA_LUT` (`[255]=(65280,47123,28240)`) with zero compositor or kernel errors.
 - `omnipha/linux-samsung-s10-exynos9820#334` (`# CONFIG_RT_GROUP_SCHED is not set`): `rtkit` (`0.13-5.1+b1`) installed; `rtkit-daemon` (`SCHED_RR` prio `99` canary/watchdog) and `org.freedesktop.RealtimeKit1.MakeThreadRealtime` (`SCHED_RR | SCHED_RESET_ON_FORK`, prio `10`) succeed for `debian` user systemd units with zero PipeWire `mod.rt` `RTKit` errors.
 - Boot health check on `7.2.0-rc2-g8701d290901f`: `systemctl is-system-running` = `running`, `0` failed system/user units, `journalctl -b -p err` empty (`-- No entries --`).
+
+## 8. Display Blank/Wake, `DisplayConfig` DPMS Fix & Audio Mute Persistence (`omnipha/linux-samsung-s10-exynos9820#336`, `omnipha/keel#10`, `omnipha/deck#16`, `omnipha/deck#17`)
+
+- **DECON0 DPMS blank/wake & backlight power (`7.2.0-rc2-gf137a212dca3`, `omnipha/linux-samsung-s10-exynos9820#336`)**:
+  - `s10_decon_disable()` syncs to `FRAME_DONE` before restoring boot-fb scanout and before `s10_panel_off()`, and toggles `backlight_disable()` / `backlight_enable()`.
+  - Real 5-minute idle timeout (`idle-delay=300`) verified on `mb007`: `DSI-1 Enabled: no`, `/sys/class/drm/card1-DSI-1/enabled=disabled`, `bl_power=4`, `brightness=78`, `PowerSaveMode=3`.
+  - Touch wake (`omnipha/keel#10`, `debian-s10-uinput-tap.py`) and key wake (`KEY_VOLUMEDOWN`, `KEY_POWER`) woke `DSI-1` cleanly (`bl_power=0`, `drm_enabled=enabled`, `PowerSaveMode=0`), and `10/10` `PowerSaveMode` `0 -> 3 -> 0` cycles passed with zero `boot framebuffer restore did not latch` / `panel sleep commands failed` / `flip_done` errors.
+- **`DisplayConfig` under DPMS blank (`omnipha/deck#16`)**:
+  - Kept DPMS-blanked outputs in `GetCurrentState` (`logical_monitors`) and `GetResources` (`crtcs`), hardened `src/ambient.c` and `src/network-auth-manager.c`, and passed `66/66` meson tests; `gnome-control-center display` under `PowerSaveMode=3` ran cleanly without segfaulting.
+- **Audio sink mute persistence (`omnipha/deck#17`)**:
+  - Fixed `PhoshAudioSettings` (`src/settings/audio-settings.c`) to sync `is-muted` before volume updates and guard `vol_bar_value_changed_cb()` with `self->setting_volume`, keeping `@DEFAULT_AUDIO_SINK@` `[MUTED]` (`0.59 [MUTED]`) across `systemctl restart greetd` (`T+6s` and `T+11s`).
