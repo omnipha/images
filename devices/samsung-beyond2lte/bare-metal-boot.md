@@ -453,7 +453,97 @@ temporary copy of `/boot/ubootefi.var.orig` (`3d85559fa46e64a5a2c44edee7cbbab5`,
   (`0755`, `root:root`) was created so a future armed Debian boot starts clean;
   no one-shot was armed and no reboot was performed.
 
-## 9. Remaining out-of-scope gaps
+## 9. Guarded one-shot re-arm helper (#18)
+
+> [!IMPORTANT]
+> **Measured-only status:**
+> - **Touch on the physical panel is STILL UNVERIFIED** — no physical human
+>   finger tap has occurred yet; the next human tap attempt is what this helper
+>   enables.
+> - **Debian is STILL NOT the default boot entry** — Nura
+>   (`pmos-s10-prod-c08cce262.conf`) remains the effective default in
+>   `/boot/loader/loader.conf`.
+> - **Pipeline stages `ARMED..COMPLETE` have still never run on real hardware**
+>   (the completion pipeline remains gated at `STAGE=WAIT` on real tap evidence).
+> - **No reboot was performed and no auto-re-arm loop or systemd timer was created.**
+
+### Helper path and flags
+
+- **Staged path:** `/var/lib/machines/debian-s10/usr/local/sbin/debian-s10-arm-oneshot`
+  (repo source: [debian-s10-arm-oneshot](arm-oneshot/debian-s10-arm-oneshot)),
+  executable Python 3 script importing `debian_s10_ubootefi` from
+  `/var/lib/machines/debian-s10/usr/local/lib`.
+- **Flags:**
+  - `--var <path>` (default: `/boot/ubootefi.var`): target `ubootefi.var` file.
+  - `--entry <entry>` (default: `/boot/loader/entries/debian-s10.conf`): must
+    resolve to `/boot/loader/entries/debian-s10.conf` (`debian-s10.conf`).
+  - `--loader-conf <path>` (default: `/boot/loader/loader.conf`): read-only
+    `loader.conf` path.
+  - `--entries-dir <dir>` (default: `/boot/loader/entries`): read-only loader
+    entries directory.
+  - `--dry-run`: parse, update in memory, verify `CRC32` and roundtrip, and
+    print predicted MD5/size without writing any backup or var file.
+- **Guardrails:**
+  - Takes a dated backup (`make_dated_backup`) of `--var` before any write.
+  - Hard-refuses (exits `2` before writing) any `--entry` other than
+    `/boot/loader/entries/debian-s10.conf` (`debian-s10.conf`), including
+    `safemode.conf`, and any `--var` target that would touch
+    `safemode.conf`, `/boot/loader/entries/*`, `/boot/loader/loader.conf`,
+    `/boot/ubootefi.var.orig`, symlinks, or any non-`ubootefi.var` path under
+    `/boot`.
+  - Writes atomically (`atomic_write_bytes`), then re-reads from disk and
+    re-parses/re-serializes (`parse_varfile` / `serialize_varfile`) to prove
+    `CRC32` validity and byte-identical roundtrip, printing a final `SUMMARY:`
+    line with MD5, size, `LoaderEntryOneShot` status, and unchanged effective
+    default.
+
+### Dry-run verification evidence (temp copy only)
+
+Verified against a temporary copy of `/boot/ubootefi.var` inside
+`/tmp/debian-s10-arm-oneshot-dryrun.*` (initial `3d85559fa46e64a5a2c44edee7cbbab5`,
+`1232` B):
+
+- **`--dry-run` on temp copy:** predicted `7aeb485e79de437098365ab235a9b722`
+  (`1336` B), `LoaderEntryOneShot=present(debian-s10.conf)`,
+  `effective_default=pmos-s10-prod-c08cce262.conf` (`unchanged=True`); temp copy
+  remained untouched at `3d85559fa46e64a5a2c44edee7cbbab5` (`1232` B) with no
+  backup created.
+- **Refusal checks (all exited `2`, no writes):**
+  - `--entry safemode.conf` and `--entry /boot/loader/entries/safemode.conf`
+    rejected (`temp` file unchanged at `3d85559fa46e64a5a2c44edee7cbbab5`).
+  - `--var /boot/ubootefi.var.orig --dry-run`, `--var /boot/loader/loader.conf --dry-run`,
+    and `--var /boot/loader/entries/debian-s10.conf --dry-run` all rejected.
+- **Temp-copy write:** `3d85559fa46e64a5a2c44edee7cbbab5` (`1232` B) ->
+  `7aeb485e79de437098365ab235a9b722` (`1336` B), `reparse_crc_ok: True`,
+  `roundtrip_ok: True`, `LoaderEntryOneShot=present(debian-s10.conf)`,
+  `effective_default=pmos-s10-prod-c08cce262.conf`.
+- **Idempotency run on armed temp copy:** `before_md5: 7aeb485e79de437098365ab235a9b722`
+  (`1336` B) -> `after_md5: 7aeb485e79de437098365ab235a9b722` (`1336` B), byte-identical
+  without growing the file.
+
+### Live re-arm and post-write checksums (2026-12-09)
+
+Executed `sudo -n /var/lib/machines/debian-s10/usr/local/sbin/debian-s10-arm-oneshot`
+once against live `/boot/ubootefi.var` (created backup
+`/boot/ubootefi.var.bak-20261209T024439Z`, `1232` B):
+
+- `/boot/ubootefi.var`: `7aeb485e79de437098365ab235a9b722` (`1336` B,
+  `LoaderEntryOneShot=present(debian-s10.conf)`, `reparse_crc_ok: True`,
+  `roundtrip_ok: True`).
+- `/boot/ubootefi.var.orig`: `3d85559fa46e64a5a2c44edee7cbbab5` (`1232` B, mtime
+  `2026-12-08 20:35:16 +0000`, unchanged).
+- `/boot/loader/loader.conf`: `81d64989ce41b16d6b9bcf80d8256b7c` (`65` B, mtime
+  `2026-12-07 02:58:24 +0000`, `default pmos-s10-prod-c08cce262.conf`, unchanged).
+- `/boot/loader/entries/debian-s10.conf`: `8b9766dd8d5faa832fec81784051efd2` (`555` B,
+  mtime `2026-12-08 21:30:34 +0000`, unchanged).
+- `/boot/loader/entries/pmos-mb007.conf`: `5f16f791f4bd5ebae114b14592def533` (`571` B,
+  mtime `2026-12-07 08:53:08 +0000`, unchanged).
+- `/boot/loader/entries/pmos-s10-prod-c08cce262.conf`: `2a916458013012642660872258d48794`
+  (`533` B, mtime `2026-12-07 02:58:24 +0000`, unchanged).
+- `/boot/loader/entries/safemode.conf`: `51fb0408a791aa6c96e8a050e6105fbd` (`422` B,
+  mtime `2026-11-13 15:02:00 +0000`, unchanged).
+
+## 10. Remaining out-of-scope gaps
 
 Not implemented or verified in this issue:
 
