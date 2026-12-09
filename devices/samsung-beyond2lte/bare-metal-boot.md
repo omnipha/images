@@ -223,6 +223,17 @@ verification (`STATUS: DONE` at `2026-12-08T21:48:09Z`):
 
 ![Debian trixie bare-metal boot #3 at T+660s stability check](bare-metal-boot3-stable.png)
 
+### Staged finger-verify touch window (#13)
+
+- The staged finger-verify window is now `1800` s (was `300` s) and re-runs on
+  each Debian boot until `STATUS=done`, with `>= 1` real tap on `s6sy761`
+  sufficient.
+- On timeout, the unit still returns to the Nura default (blind reboot
+  self-heals).
+- The widened path has **not** yet been exercised on a real boot: no human
+  finger tap has occurred, so touch on the physical panel remains unverified
+  (synthetic `uinput` only).
+
 ## 7. Remaining out-of-scope gaps
 
 Not implemented or verified in this issue:
