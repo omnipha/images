@@ -85,6 +85,14 @@ if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
     gsettings set org.gnome.desktop.session idle-delay 300 2>/dev/null || true
     gsettings set org.gnome.desktop.screensaver lock-enabled false 2>/dev/null || true
     gsettings set mobi.phosh.shell.lockscreen require-unlock false 2>/dev/null || true
+    # Ensure input-sources user values exist so gsd-keyboard 48 does not call
+    # g_variant_unref(NULL) when comparing xkb-options against localed.
+    if command -v dconf >/dev/null 2>&1; then
+        [ -n "$(dconf read /org/gnome/desktop/input-sources/sources 2>/dev/null || true)" ] || \
+            gsettings set org.gnome.desktop.input-sources sources "[('xkb', 'us')]" 2>/dev/null || true
+        [ -n "$(dconf read /org/gnome/desktop/input-sources/xkb-options 2>/dev/null || true)" ] || \
+            gsettings set org.gnome.desktop.input-sources xkb-options "[]" 2>/dev/null || true
+    fi
     if command -v wpctl >/dev/null 2>&1; then
         (
             i=0
