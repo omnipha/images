@@ -1452,7 +1452,54 @@ Section 6) and are now committed as byte-identical (`cmp -s`) copies under
   absent; `/boot/ubootefi.var` remains armed at
   `7aeb485e79de437098365ab235a9b722`, `1336` B).
 
-## 19. Remaining out-of-scope gaps
+## 19. Live Debian-default boot & physical touch confirmation (Refs #13)
+
+Measured on the booted Debian `trixie` (`13.8`) default system on `2026-12-09`
+(kernel `7.2.0-rc2-gc08cce262d6c`):
+
+- **Default boot entry verified active:**
+  - `/boot/ubootefi.var`: `1336` B, MD5 `c9e9d904eae5f593dbe5621390ccee12`,
+    `LoaderEntryDefault='debian-s10.conf'`, `effective_default='debian-s10.conf'`.
+  - `/boot/ubootefi.var.orig` (`3d85559fa46e64a5a2c44edee7cbbab5`),
+    `/boot/loader/loader.conf` (`81d64989ce41b16d6b9bcf80d8256b7c`), and
+    `/boot/loader/entries/safemode.conf` (`51fb0408a791aa6c96e8a050e6105fbd`,
+    mtime `2026-11-13 15:02:00 +0000`) remain untouched; Nura
+    (`pmos-s10-prod-c08cce262.conf`) remains selectable as fallback.
+- **Physical human finger touch confirmed:** Gregor confirmed on `2026-12-09`
+  (`07:48 UTC`) that Debian `trixie` with `phoc` (`keel`), `phosh` (`deck`), and
+  `phosh-osk-stevia` (`rudder`) runs on the real display and finger touch
+  works. `debian-s10-complete.timer` and `debian-s10-complete.service` were
+  disabled after confirmation while `debian-s10-boot-health-gate.service`
+  remains enabled (`STATUS=healthy`, `consecutive_unhealthy=0/5`).
+- **System stability & logs (live boot):**
+  - `systemctl is-system-running`: `running`, `0` failed systemd units.
+  - `journalctl -b -p err --no-pager`: `-- No entries --`.
+  - `timedatectl`: `System clock synchronized: yes`, `NTP service: active`.
+- **GPU (`Panfrost` vs `simpledrm`):**
+  - `simpledrm` (`simple-framebuffer ca000000.framebuffer`) bound only early
+    boot `fb0` (`0.191454` s) and handed off cleanly to `exynos9820-decon`
+    (`card1`, `exynosdrmfb`, `0.298172` s).
+  - `/dev/dri/card0` + `renderD128` (`panfrost`, `18500000.gpu`, `simple_ondemand`
+    `156..702 MHz`) and `/dev/dri/card1` (`exynos9820-decon`, `DSI-1`
+    `1440x3040@60Hz`, scale `3.0`) are active.
+  - Compositor (`phoc` `0.59.0`) uses `Mali-G76 (Panfrost)`
+    (`OpenGL ES 3.1 Mesa 25.0.7-2+deb13u1`), and
+    `EGL_PLATFORM=surfaceless /usr/local/bin/debian-s10-gpu-probe` passed
+    (`STATUS=PASS renderer="Mali-G76 (Panfrost)" surface=pbuffer`,
+    `FRAME_TIME_MS=17.382`).
+- **Network, SSH, battery & backlight:**
+  - `wlp1s0` Wi-Fi connected (`NetworkManager`), `ssh.service` active on `:22`
+    (`PubkeyAuthentication yes`, `PasswordAuthentication no`,
+    `PermitRootLogin no`).
+  - `upower`: `max170xx_battery` (`97%`, `4.336 V`, `29.5 C`, `586` cycles),
+    `max77705-usbc` (`9 V` online), `max77705-charger` (online).
+  - Backlight `/sys/class/backlight/s10-panel/` (`0..255`, current `128`):
+    `org.gnome.Shell.Brightness` reports `HasBrightnessControl=true` and
+    `systemd-logind` `SetBrightness` succeeds on the active Wayland session.
+- **Screenshot:** [bare-metal-debian-default.png](bare-metal-debian-default.png)
+  captured via `grim` on live `DSI-1`.
+
+## 20. Remaining out-of-scope gaps
 
 Not implemented or verified in this issue:
 
@@ -1461,5 +1508,3 @@ Not implemented or verified in this issue:
 - Modem / cellular
 - Sensors
 - Suspend / resume
-- Physical human finger touch (only synthetic `uinput` touch injection was verified)
-- Live post-boot kiosk idle/unlock verification (`> 300` s on hardware; chroot-verified only)
