@@ -54,7 +54,6 @@ if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
     gsettings set org.gnome.desktop.sound input-feedback-sounds false 2>/dev/null || true
     gsettings set org.sigxcpu.feedbackd profile 'quiet' 2>/dev/null || true
     gsettings set org.sigxcpu.feedbackd prefer-flash false 2>/dev/null || true
-    gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark' 2>/dev/null || true
     gsettings set org.gnome.desktop.interface show-battery-percentage true 2>/dev/null || true
     if [ -r /usr/share/backgrounds/gnome/adwaita-l.jpg ]; then
         gsettings set org.gnome.desktop.background picture-uri 'file:///usr/share/backgrounds/gnome/adwaita-l.jpg' 2>/dev/null || true

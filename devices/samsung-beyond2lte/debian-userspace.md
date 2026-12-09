@@ -34,11 +34,13 @@ sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
 - `gnome-software` + `gnome-software-plugin-deb` + `packagekit` provide GUI app discovery and OS updates alongside `unattended-upgrades`.
 - `appstream` metadata cache refreshed cleanly (`Metadata cache was updated successfully`).
 
-## 3. Session Drop-In Permissions & Lockscreen
+## 3. Session Drop-In Permissions, Quick Settings & Lockscreen
 
 Ensure `/etc/systemd/user/deck.service.d` is world-readable (`0755`, drop-in `0644`) so the `debian` (`uid 1000`) systemd user manager loads [systemd/mobi.phosh.Shell-unlocked.conf](systemd/mobi.phosh.Shell-unlocked.conf) directly via `deck.service` (remove any legacy `90-unlocked.conf` pointing to `phosh -U`).
 
-[kiosk-session/omnipha-ui-session](kiosk-session/omnipha-ui-session) sets `org.gnome.desktop.screensaver lock-enabled=false` and `mobi.phosh.shell.lockscreen require-unlock=false` while the `debian` user password is locked (`L`), so DPMS idle blanking (`idle-delay=300`) works and manual `Lock` shows a swipe-to-unlock screen instead of an unusable password keypad.
+- [kiosk-session/90_beyond2lte_deck.gschema.override](kiosk-session/90_beyond2lte_deck.gschema.override) (`/usr/local/share/glib-2.0/schemas/`) sets the default `mobi.phosh.shell.plugins:Phosh` `quick-settings` list to `['dark-mode-quick-setting', 'screenshot-quick-setting', 'caffeine-quick-setting', 'wifi-hotspot-quick-setting', 'location-quick-setting']`.
+- [kiosk-session/90_beyond2lte_feedbackd.gschema.override](kiosk-session/90_beyond2lte_feedbackd.gschema.override) (`/usr/share/glib-2.0/schemas/`) sets `org.gnome.desktop.interface:Phosh` `color-scheme='prefer-dark'` as the schema default instead of overwriting it on every login in `omnipha-ui-session`, allowing `dark-mode-quick-setting` toggles to persist across restarts.
+- [kiosk-session/omnipha-ui-session](kiosk-session/omnipha-ui-session) sets `org.gnome.desktop.screensaver lock-enabled=false` and `mobi.phosh.shell.lockscreen require-unlock=false` while the `debian` user password is locked (`L`), so DPMS idle blanking (`idle-delay=300`) works and manual `Lock` shows a swipe-to-unlock screen instead of an unusable password keypad.
 
 ## 4. Haptic-Only Feedback (`feedbackd` + `max77693-haptic`)
 
@@ -52,13 +54,13 @@ Updated [boot-verify/debian-s10-boot-health-gate](boot-verify/debian-s10-boot-he
 
 ## 6. Measured Baseline on `mb007` (2026-12-09)
 
-- `journalctl -p err` after `greetd` restart: `-- No entries --` (`0` errors; `wireplumber` BlueZ endpoints registered; `spa.bluez5: BlueZ system service is not available` cleared).
+- `journalctl -p err` after `greetd` restart: `-- No entries --` (`0` errors; `0` `deck` startup warnings; `wireplumber` BlueZ endpoints registered; `spa.bluez5: BlueZ system service is not available` cleared).
 - `s10-bt-health`: `adapter=hci0`, `powered=yes`, `power_state=on`, `pairable=yes`, `bdaddr_class=valid-unicast-global`, `matches_target=yes`, `status=healthy`, `exit_code=0`; `bluetoothctl --timeout 5 scan on` discovered nearby devices.
-- GPU / Display: `keel` renders via `Mali-G76 (Panfrost)` (`OpenGL ES 3.1 Mesa 25.0.7-2+deb13u1`); `EGL_PLATFORM=gbm debian-s10-gpu-probe` `STATUS=PASS` (`15.729 ms`).
+- GPU / Display: `keel` renders via `Mali-G76 (Panfrost)` (`OpenGL ES 3.1 Mesa 25.0.7-2+deb13u1`); `EGL_PLATFORM=gbm debian-s10-gpu-probe` `STATUS=PASS` (`13.658 ms`); `KEY_POWER` DPMS blank (`DSI-1 Enabled: no`, `ScreenSaver=true`) and wake (`DSI-1 Enabled: yes`, `ScreenSaver=false`) verified via `uinput`.
+- Quick Settings & Apps: `dark-mode-quick-setting` (`prefer-dark` <-> `default`), `screenshot-quick-setting` (`~/Pictures/Screenshots/`), and `caffeine-quick-setting` (`SessionManager.IsInhibited 8` `true` <-> `false`) verified via `uinput` + `grim`; `org.gnome.Settings` (`Power` panel, 97% battery) and `kgx` + `rudder` Terminal OSK verified via `grim`.
 - Brightness & Torch: `gsd-power` `StepUp`/`StepDown` verified (`30` -> `35` -> `30`, `/sys/class/backlight/s10-panel/actual_brightness` `78` -> `90` -> `78`); `white:torch` `logind` `SetBrightness` (`0` -> `1` -> `0`) verified on `seat0`.
 - Haptics & Lockscreen: `feedbackd` opens `/dev/input/event0` (`max77693-haptic`) with `Profile='quiet'`, `fbcli -E button-pressed -t 1` and `notification-new-generic` pass with `0` warnings; `ScreenSaver.Lock` + swipe-up unlock verified via `grim`.
 - Boot health gate: `debian-s10-boot-health-gate --dry-run` `result=healthy action=healthy_noop` (`keel`, `deck`, `rudder` PIDs verified).
-- OSK & Apps: `grim` screenshots verified `kgx` + `rudder` terminal OSK (`sm.puri.OSK0` `Visible=true`) and `gnome-software --mode=updates` (`Up to Date`).
 
 ## 7. Open Kernel Dependencies
 

@@ -1,0 +1,2 @@
+[mobi.phosh.shell.plugins:Phosh]
+quick-settings=['dark-mode-quick-setting', 'screenshot-quick-setting', 'caffeine-quick-setting', 'wifi-hotspot-quick-setting', 'location-quick-setting']
