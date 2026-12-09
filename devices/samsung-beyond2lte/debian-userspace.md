@@ -41,6 +41,7 @@ Ensure `/etc/systemd/user/deck.service.d` is world-readable (`0755`, drop-in `06
 - [kiosk-session/90_beyond2lte_deck.gschema.override](kiosk-session/90_beyond2lte_deck.gschema.override) (`/usr/local/share/glib-2.0/schemas/`) sets the default `mobi.phosh.shell.plugins:Phosh` `quick-settings` list to `['dark-mode-quick-setting', 'screenshot-quick-setting', 'caffeine-quick-setting', 'wifi-hotspot-quick-setting', 'location-quick-setting']`.
 - [kiosk-session/90_beyond2lte_feedbackd.gschema.override](kiosk-session/90_beyond2lte_feedbackd.gschema.override) (`/usr/share/glib-2.0/schemas/`) sets `org.gnome.desktop.interface:Phosh` `color-scheme='prefer-dark'` as the schema default instead of overwriting it on every login in `omnipha-ui-session`, allowing `dark-mode-quick-setting` toggles to persist across restarts.
 - [kiosk-session/omnipha-ui-session](kiosk-session/omnipha-ui-session) sets `org.gnome.desktop.screensaver lock-enabled=false` and `mobi.phosh.shell.lockscreen require-unlock=false` while the `debian` user password is locked (`L`), so DPMS idle blanking (`idle-delay=300`) works and manual `Lock` shows a swipe-to-unlock screen instead of an unusable password keypad.
+- [gmobile/samsung,beyond2lte.json](gmobile/samsung,beyond2lte.json) (`/usr/local/share/gmobile/display-panels/samsung,beyond2lte.json`) defines the `1440x3040` (`70x147 mm`, `border-radius: 120`) panel geometry and top-right dual-camera pill cutout (`1172..1388`, `38..134`) loaded by `deck`'s `PhoshLayoutManager` XDG data-dir fallback, keeping top-bar network/BT icons clear of the rounded corner and `[haptic] [battery] 97%` clear of the punch-hole cutout.
 
 ## 4. Haptic-Only Feedback (`feedbackd` + `max77693-haptic`)
 
@@ -61,6 +62,7 @@ Updated [boot-verify/debian-s10-boot-health-gate](boot-verify/debian-s10-boot-he
 - Brightness & Torch: `gsd-power` `StepUp`/`StepDown` verified (`30` -> `35` -> `30`, `/sys/class/backlight/s10-panel/actual_brightness` `78` -> `90` -> `78`); `white:torch` `logind` `SetBrightness` (`0` -> `1` -> `0`) verified on `seat0`.
 - Haptics & Lockscreen: `feedbackd` opens `/dev/input/event0` (`max77693-haptic`) with `Profile='quiet'`, `fbcli -E button-pressed -t 1` and `notification-new-generic` pass with `0` warnings; `ScreenSaver.Lock` + swipe-up unlock verified via `grim`.
 - Boot health gate: `debian-s10-boot-health-gate --dry-run` `result=healthy action=healthy_noop` (`keel`, `deck`, `rudder` PIDs verified).
+- Display panel & `DisplayConfig.Luminance`: `org.gnome.Mutter.DisplayConfig` `Luminance` property returns `[{'connector': 'DSI-1', 'color-mode': 0, 'luminance': 100.0, 'default': 100.0}]`; `gnome-control-center display` opens with `0` `update_luminance` criticals; `grim` screenshot confirms top-bar indicators (`[haptic] [battery] 97%`) clear the `samsung,beyond2lte` top-right dual-camera cutout (`1172..1388`) and rounded corners.
 
 ## 7. Open Kernel Dependencies
 
