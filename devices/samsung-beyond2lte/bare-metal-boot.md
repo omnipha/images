@@ -998,7 +998,116 @@ Measured directly from [debian-s10-finger-verify](kiosk-session/debian-s10-finge
   explicitly running [debian-s10-arm-oneshot](arm-oneshot/debian-s10-arm-oneshot)
   on Nura (no automatic re-arm timer or loop exists).
 
-## 14. Remaining out-of-scope gaps
+## 14. Self-healing Nura one-shot re-arm gate (#25, Refs #13)
+
+> [!IMPORTANT]
+> **No-boot / no-default-change scope:** This section adds automatic one-shot
+> re-arming on Nura while issue `#13` is unfinished. No reboot was performed,
+> `/var/lib/machines/debian-s10` was not modified, Nura
+> (`pmos-s10-prod-c08cce262.conf`) stays the default boot entry, and
+> `safemode.conf` (`51fb0408a791aa6c96e8a050e6105fbd`, mtime `2026-11-13`) is
+> untouched.
+
+### Installed Nura files (byte-identical to repo via `sudo cmp -s`)
+
+| Artifact | Repo path | Installed Nura path | Mode | Size (B) | MD5 |
+| --- | --- | --- | --- | --- | --- |
+| `debian-s10-rearm-nura` | [arm-oneshot/debian-s10-rearm-nura](arm-oneshot/debian-s10-rearm-nura) | `/usr/local/sbin/debian-s10-rearm-nura` | `0755` | `15422` | `93e15d45983913699b663840ec96f076` |
+| `debian-s10-rearm-nura.service` | [systemd/debian-s10-rearm-nura.service](systemd/debian-s10-rearm-nura.service) | `/etc/systemd/system/debian-s10-rearm-nura.service` | `0644` | `413` | `87f41faf8ae3930f1cadd54a9f9e9d11` |
+| `debian-s10-rearm-nura.timer` | [systemd/debian-s10-rearm-nura.timer](systemd/debian-s10-rearm-nura.timer) | `/etc/systemd/system/debian-s10-rearm-nura.timer` | `0644` | `304` | `c3a7ea5cdf05a363179083459494074a` |
+
+### Gate logic (fail-closed)
+
+`debian-s10-rearm-nura` runs at Nura boot (`multi-user.target`,
+`After=local-fs.target boot.mount`, `RequiresMountsFor=/boot`) and on a
+`5min` monotonic timer (`OnBootSec=20s`, `OnUnitActiveSec=5min`,
+`AccuracySec=5s`), serialized via `flock` on `/run/debian-s10-rearm-nura/.lock`.
+Both systemd units carry
+`ConditionPathExists=!/var/lib/machines/debian-s10/var/log/debian-s10-complete/STATUS`.
+Before touching `/boot/ubootefi.var`, `evaluate_gate()` requires **all** of the
+following preconditions (any failure blocks with `action=blocked` and exits `0`
+without writing):
+
+1. `/var/lib/machines/debian-s10/var/log/debian-s10-complete/STATUS` is absent.
+2. `/var/lib/machines/debian-s10/var/log/debian-s10-complete/STAGE` is absent or
+   `WAIT` (`COMPLETE` or any post-`WAIT` stage `ARMED..RESTORE` blocks).
+3. `/var/lib/machines/debian-s10/var/log/debian-s10-finger-check/STATUS` is
+   absent or `STATUS=timeout` (`STATUS=done` or any other token blocks); and
+   `finger-check/report.txt` does not contain `real_tap_ok=1`.
+4. `debian-s10-finger-verify.service` is present, unmasked, and enabled in
+   `/var/lib/machines/debian-s10/etc/systemd/system/graphical.target.wants/`.
+5. `LoaderEntryDefault` is absent from `/boot/ubootefi.var`,
+   `effective_default` is `pmos-s10-prod-c08cce262.conf`, and all three required
+   entries (`debian-s10.conf`, `pmos-s10-prod-c08cce262.conf`, `safemode.conf`)
+   are present.
+
+### Arm state machine & idempotency
+
+```text
+  [timer / boot trigger]
+           |
+           v
+  ConditionPathExists=!.../debian-s10-complete/STATUS
+           |
+           v
+     evaluate_gate() ──(any finished/disabled/default-set guard fails)──> action=blocked (no write)
+           |
+        (allowed)
+           v
+  debian-s10-arm-oneshot --dry-run  ──(current_md5 == predicted_md5 && oneshot==debian-s10.conf)──> action=noop_already_armed (skip write, no backup)
+           |
+     (one-shot consumed / md5 differs)
+           v
+  debian-s10-arm-oneshot (live)
+    -> dated backup first -> atomic write LoaderEntryOneShot=debian-s10.conf
+    -> re-parse CRC32 + roundtrip + LoaderEntryDefault-absent check
+    -> action=armed (no reboot, no reboot scheduled)
+```
+
+- **No log spam:** With `--quiet` (used by `debian-s10-rearm-nura.service`),
+  the last signature (`<action>|<reason>|<md5>`) is cached in
+  `/run/debian-s10-rearm-nura/last_state`. Repeated ticks with unchanged
+  `noop_already_armed` or `blocked` state emit zero stdout/stderr lines.
+- **No reboot:** `debian-s10-rearm-nura` never calls or schedules `reboot` /
+  `systemctl reboot`; it only ensures the next reboot boots `debian-s10.conf`.
+
+### How to disable
+
+- **Disable the Nura re-arm units immediately:**
+  ```sh
+  sudo systemctl disable --now debian-s10-rearm-nura.timer debian-s10-rearm-nura.service
+  ```
+- **Gate-level stop (automatic once `#13` completes):** Any of
+  `finger-check/STATUS` = `STATUS=done`, `complete/STAGE` = `COMPLETE`,
+  `complete/STATUS` present, or disabling `debian-s10-finger-verify.service` in
+  the Debian rootfs stops re-arming without changing the Nura systemd units.
+  Note that disabling stops *future* re-arming; an already-armed one-shot
+  remains armed until booted or restored from backup.
+
+### Measured evidence (2026-12-09 05:13 UTC)
+
+- **Live Nura unit & timer state:**
+  - `systemctl is-enabled debian-s10-rearm-nura.service debian-s10-rearm-nura.timer`: `enabled`, `enabled`.
+  - `systemctl is-active debian-s10-rearm-nura.timer`: `active` (`active (waiting)` since `2026-12-09 05:13:25 UTC`).
+  - `systemctl list-timers debian-s10-rearm-nura.timer`: `LAST` `2026-12-09 05:13:25 UTC`, `NEXT` `2026-12-09 05:18:43 UTC`.
+  - First service run (`05:13:25 UTC`): `action=noop_already_armed reason=unfinished(stage=WAIT,finger_status=absent,finger_verify=enabled) md5=7aeb485e79de437098365ab235a9b722 oneshot=present(debian-s10.conf)`.
+  - Second service run (`05:13:43 UTC`): `0` script log lines (`--quiet` cache match in `/run/debian-s10-rearm-nura/last_state`).
+- **Live `/boot/*` unchanged before and after enablement & service runs:**
+  - `/boot/ubootefi.var`: `1336` B, MD5 `7aeb485e79de437098365ab235a9b722`, mtime `2026-12-09 02:44:38 +0000` (no new `.bak-*` created; only `.bak-20261209T024439Z` `3d85559fa46e64a5a2c44edee7cbbab5` exists).
+  - `/boot/ubootefi.var.orig`: `1232` B, MD5 `3d85559fa46e64a5a2c44edee7cbbab5`, mtime `2026-12-08 20:35:16 +0000`.
+  - `/boot/loader/loader.conf`: `65` B, MD5 `81d64989ce41b16d6b9bcf80d8256b7c`, mtime `2026-12-07 02:58:24 +0000`.
+  - All 4 entries unchanged, including `safemode.conf` (`422` B, MD5 `51fb0408a791aa6c96e8a050e6105fbd`, mtime `2026-11-13 15:02:00 +0000`).
+- **Temp-copy gate & arming verification (against copies of `/boot/ubootefi.var.orig`, `3d85559fa46e64a5a2c44edee7cbbab5`, `1232` B):**
+  - Unfinished (`STAGE=WAIT`, `finger_status=absent`, `finger_verify=enabled`): `gate_allowed=True`, `action=armed`, `3d85559fa46e64a5a2c44edee7cbbab5` -> `7aeb485e79de437098365ab235a9b722`, temp backup created (`ubootefi.var.bak-20261209T051357Z`), `oneshot=present(debian-s10.conf)`, `effective_default=pmos-s10-prod-c08cce262.conf`.
+  - Repeat on already-armed temp copy: `action=noop_already_armed`, `backups_count=1` (no new backup), `--quiet` repeat stdout length `0`.
+  - Unfinished (`STAGE=WAIT`, `finger_status=timeout`, `finger_verify=enabled`): `gate_allowed=True`, `action=armed`, `3d85559fa46e64a5a2c44edee7cbbab5` -> `7aeb485e79de437098365ab235a9b722`.
+  - Finished (`finger-check/STATUS=done`): `gate_allowed=False`, `gate_reason=finger_status=done`, `action=blocked`, temp `ubootefi.var` stayed `3d85559fa46e64a5a2c44edee7cbbab5`.
+  - Finished (`complete/STAGE=COMPLETE`, finger `STATUS` absent): `gate_allowed=False`, `gate_reason=complete_stage=COMPLETE`, `action=blocked`, temp `ubootefi.var` stayed `3d85559fa46e64a5a2c44edee7cbbab5`.
+  - Finished (`complete/STATUS=complete`): `gate_allowed=False`, `gate_reason=complete_status=complete`, `action=blocked`, temp `ubootefi.var` stayed `3d85559fa46e64a5a2c44edee7cbbab5`.
+  - Disabled `debian-s10-finger-verify.service`: `gate_allowed=False`, `gate_reason=finger_verify=not_enabled_in_graphical_target`, `action=blocked`, temp `ubootefi.var` stayed `3d85559fa46e64a5a2c44edee7cbbab5`.
+  - `LoaderEntryDefault=debian-s10.conf` set: `gate_allowed=False`, `gate_reason=loader_entry_default_set=debian-s10.conf`, `action=blocked`, temp `ubootefi.var` stayed `c9e9d904eae5f593dbe5621390ccee12`.
+
+## 15. Remaining out-of-scope gaps
 
 Not implemented or verified in this issue:
 
