@@ -39,6 +39,12 @@ if [ -r "$CONFIG_HOME/user-dirs.dirs" ]; then
     mask_xdg_autostart user-dirs-update-gtk.desktop xdg-user-dirs.desktop
 fi
 
+# Mask USBGuard settings-daemon user service when usbguard is absent to avoid
+# org.usbguard1 D-Bus activation failures on session start.
+if ! command -v usbguard >/dev/null 2>&1 && command -v systemctl >/dev/null 2>&1; then
+    systemctl --user mask org.gnome.SettingsDaemon.UsbProtection.service >/dev/null 2>&1 || true
+fi
+
 if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
     i=0
     while [ ! -S "$RUNTIME_DIR/bus" ] && [ "$i" -lt 25 ]; do
@@ -60,7 +66,7 @@ if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
     fi
     gsettings set org.gnome.desktop.a11y.applications screen-keyboard-enabled true 2>/dev/null || true
     gsettings set mobi.phosh.shell enable-suspend false 2>/dev/null || true
-    gsettings set mobi.phosh.shell favorites "['org.gnome.Console.desktop', 'org.gnome.Settings.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.Epiphany.desktop', 'org.gnome.TextEditor.desktop']" 2>/dev/null || true
+    gsettings set mobi.phosh.shell favorites "['org.gnome.Calls.desktop', 'sm.puri.Chatty.desktop', 'org.gnome.Console.desktop', 'org.gnome.Settings.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.Epiphany.desktop']" 2>/dev/null || true
     gsettings set mobi.phosh.phoc auto-maximize true 2>/dev/null || true
     gsettings set mobi.phosh.phoc scale-to-fit false 2>/dev/null || true
     gsettings set org.gnome.desktop.sound event-sounds false 2>/dev/null || true
