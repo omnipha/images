@@ -234,7 +234,101 @@ verification (`STATUS: DONE` at `2026-12-08T21:48:09Z`):
   finger tap has occurred, so touch on the physical panel remains unverified
   (synthetic `uinput` only).
 
-## 7. Remaining out-of-scope gaps
+## 7. Pre-staged Debian default switch and Nura rollback (#15)
+
+> [!IMPORTANT]
+> **The live switch has NOT been executed.** No reboot was performed, live
+> `/boot/ubootefi.var` was not mutated, and `/boot/loader/loader.conf` and
+> `/boot/loader/entries/*` remain untouched (`pmos-s10-prod-c08cce262.conf` is
+> still the default; `/boot/ubootefi.var` remains `1336` bytes armed with
+> `LoaderEntryOneShot=debian-s10.conf` for the pending #13 finger-tap test).
+
+To remove scripting work from the critical path once #13 physical finger-tap
+verification is recorded, the default-entry switch and one-command Nura
+rollback are pre-staged inside `/var/lib/machines/debian-s10` (tracked in
+[omnipha/images#15](https://github.com/omnipha/images/issues/15)):
+
+- `/usr/local/lib/debian_s10_ubootefi.py`: U-Boot EFI variable store parser and
+  serializer (`UbEfiVa\x01` 24-byte header with total byte length at offset `16`
+  and IEEE `CRC32` over `bytes[24:]` at offset `20`; 8-byte-aligned entries with
+  UTF-16LE NUL-terminated variable names and values).
+- `/usr/local/sbin/debian-s10-make-default`:
+  1. Performs read-only validation of `/boot/loader/loader.conf` and
+     `/boot/loader/entries/` (requires `debian-s10.conf`,
+     `pmos-s10-prod-c08cce262.conf`, and `safemode.conf` to exist; refuses
+     `safemode.conf` as target; never edits `/boot/loader/*` or
+     `safemode.conf` kernel/initramfs/DTB).
+  2. Parses `/boot/ubootefi.var` and writes a verified dated backup
+     `/boot/ubootefi.var.bak-<YYYYMMDDTHHMMSSZ>` before any mutation.
+  3. Sets `LoaderEntryDefault` (`4a67b082-0a4c-41cf-b6c7-440b29bb8c4f`,
+     `attr=0x7`) to UTF-16LE `debian-s10.conf\0`, preserving all existing
+     variables verbatim.
+  4. Re-serializes, re-parses in memory to verify header length, `CRC32`,
+     `LoaderEntryDefault`, and all unchanged variables, writes atomically, and
+     re-parses from disk. Because `/boot/loader/loader.conf` (`timeout 30`,
+     `default pmos-s10-prod-c08cce262.conf`) and all 4 `/boot/loader/entries/*.conf`
+     files are untouched, Nura and Safe Mode stay selectable in the menu.
+- `/usr/local/sbin/debian-s10-rollback-nura`:
+  1. Locates the newest valid `/boot/ubootefi.var.bak-*` backup made by
+     `debian-s10-make-default` (whose `LoaderEntryDefault` is not
+     `debian-s10.conf`).
+  2. Parses the backup's UTF-16LE variable store, ensures
+     `LoaderEntryDefault` is cleared, re-serializes, re-parses in memory,
+     writes atomically to `/boot/ubootefi.var`, and re-parses from disk so
+     `loader.conf`'s `pmos-s10-prod-c08cce262.conf` default is restored.
+
+### Procedure (to run only after #13 finger-tap evidence is complete)
+
+From a root shell in Debian (with `/boot` mounted):
+
+```bash
+# Switch default loader entry to debian-s10.conf (creates dated backup first):
+/usr/local/sbin/debian-s10-make-default
+
+# One-command rollback to Nura default from the make-default backup:
+/usr/local/sbin/debian-s10-rollback-nura
+```
+
+### Dry-run verification evidence (temp copy only)
+
+Verified against copies of `/boot/ubootefi.var` (`1336` bytes, live armed
+one-shot state) and `/boot/ubootefi.var.orig` (`1232` bytes, post-oneshot
+consumed state) inside a temporary `/tmp/debian-s10-dryrun.*` directory with
+read-only references to `/boot/loader/loader.conf` and `/boot/loader/entries`:
+
+- **Syntax check inside `/var/lib/machines/debian-s10`:**
+  `chroot /var/lib/machines/debian-s10 python3 -m py_compile` passed for
+  `debian_s10_ubootefi.py`, `debian-s10-make-default`, and
+  `debian-s10-rollback-nura` (Python `3.13.5`).
+- **Live checksums before dry run:**
+  - `/boot/ubootefi.var`: `7aeb485e79de437098365ab235a9b722` (`1336` B)
+  - `/boot/ubootefi.var.orig`: `3d85559fa46e64a5a2c44edee7cbbab5` (`1232` B)
+  - `/boot/loader/loader.conf`: `81d64989ce41b16d6b9bcf80d8256b7c`
+  - `/boot/loader/entries/debian-s10.conf`: `8b9766dd8d5faa832fec81784051efd2`
+  - `/boot/loader/entries/pmos-mb007.conf`: `5f16f791f4bd5ebae114b14592def533`
+  - `/boot/loader/entries/pmos-s10-prod-c08cce262.conf`: `2a916458013012642660872258d48794`
+  - `/boot/loader/entries/safemode.conf`: `51fb0408a791aa6c96e8a050e6105fbd`
+- **`debian-s10-make-default` on temp copy (`1336` B -> `1440` B):**
+  - Created backup `ubootefi.var.bak-20261209T002744Z` (`7aeb485e79de437098365ab235a9b722`).
+  - Mutated temp copy (`5fb41721574e984907a1be395854edec`, `1440` B), re-parsed
+    `reparse_ok=True`, `LoaderEntryDefault='debian-s10.conf'` (`32` UTF-16LE bytes),
+    `effective_default=debian-s10.conf`, `fallback_default=pmos-s10-prod-c08cce262.conf`,
+    `timeout=30`, unchanged 4-entry set: `debian-s10.conf`, `pmos-mb007.conf`,
+    `pmos-s10-prod-c08cce262.conf`, `safemode.conf`.
+- **`debian-s10-rollback-nura` on temp copy (`1440` B -> `1336` B):**
+  - Selected `ubootefi.var.bak-20261209T002744Z`, cleared `LoaderEntryDefault`,
+    re-serialized and re-parsed to `7aeb485e79de437098365ab235a9b722` (`1336` B),
+    `matches_backup: True`, `resulting_default: pmos-s10-prod-c08cce262.conf`,
+    `timeout: 30`, byte-identical (`cmp -s`) to live `/boot/ubootefi.var`.
+- **Additional `.orig` (`1232` B) post-oneshot dry run:**
+  - `make-default`: `3d85559fa46e64a5a2c44edee7cbbab5` (`1232` B) ->
+    `c9e9d904eae5f593dbe5621390ccee12` (`1336` B, `LoaderEntryDefault='debian-s10.conf'`).
+  - `rollback-nura`: restored `3d85559fa46e64a5a2c44edee7cbbab5` (`1232` B,
+    `matches_backup: True`, byte-identical to `/boot/ubootefi.var.orig`).
+- **Live checksums after dry run:** all 7 files above remained byte-identical
+  (`md5sum` unchanged; `/boot/ubootefi.var` remained `7aeb485e79de437098365ab235a9b722`).
+
+## 8. Remaining out-of-scope gaps
 
 Not implemented or verified in this issue:
 
