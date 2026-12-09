@@ -71,7 +71,7 @@ section "UI SESSION T0 (keel + deck + rudder)"
 sudo -u debian env XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 wlr-randr >> "$REPORT" 2>&1 || true
 sudo -u debian env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus busctl --user get-property sm.puri.OSK0 /sm/puri/OSK0 sm.puri.OSK0 Visible >> "$REPORT" 2>&1 || true
 sudo -u debian env XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 grim "$OUT/screen-1-boot.png" >> "$REPORT" 2>&1 || true
-ps -o pid,ppid,rss,etime,args -C phoc,phosh,phosh-osk-stevia >> "$REPORT" 2>&1 || true
+ps -o pid,ppid,rss,etime,args -C keel,deck,rudder,phoc,phosh,phosh-osk-stevia >> "$REPORT" 2>&1 || true
 
 section "SYNTHETIC UINPUT TOUCH + OSK PROBE"
 rm -f /tmp/touch-probe.ready /tmp/touch-probe.log
@@ -99,8 +99,13 @@ sudo -u debian env XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 grim
 kill "$KGX_PID" 2>/dev/null || true
 wait "$KGX_PID" 2>/dev/null || true
 
-echo "--- phoc.log tail ---" >> "$REPORT"
-tail -n 60 /tmp/phoc.log >> "$REPORT" 2>&1 || true
+if [ -r /tmp/keel.log ]; then
+    echo "--- keel.log tail ---" >> "$REPORT"
+    tail -n 60 /tmp/keel.log >> "$REPORT" 2>&1 || true
+elif [ -r /tmp/phoc.log ]; then
+    echo "--- phoc.log tail ---" >> "$REPORT"
+    tail -n 60 /tmp/phoc.log >> "$REPORT" 2>&1 || true
+fi
 
 section "STABILITY CHECK AT T+660s (PAST OLD FAIL-SAFE WINDOW)"
 sleep 630
@@ -110,7 +115,7 @@ systemctl is-system-running >> "$REPORT" 2>&1 || true
 systemctl --failed --no-pager >> "$REPORT" 2>&1 || true
 nmcli -t -f DEVICE,TYPE,STATE dev status >> "$REPORT" 2>&1 || true
 ip -br addr >> "$REPORT" 2>&1 || true
-ps -o pid,ppid,rss,etime,args -C phoc,phosh,phosh-osk-stevia >> "$REPORT" 2>&1 || true
+ps -o pid,ppid,rss,etime,args -C keel,deck,rudder,phoc,phosh,phosh-osk-stevia >> "$REPORT" 2>&1 || true
 sudo -u debian env XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 grim "$OUT/screen-3-stable.png" >> "$REPORT" 2>&1 || true
 
 section "JOURNAL ERRORS AND COMPOSITOR LOGS"

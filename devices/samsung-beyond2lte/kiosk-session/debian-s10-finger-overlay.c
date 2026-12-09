@@ -374,7 +374,7 @@ static gboolean on_draw(GtkWidget *widget, cairo_t *cr, gpointer data) {
     cairo_set_font_size(cr, 11.0);
     cairo_set_source_rgb(cr, 0.60, 0.85, 0.95);
     cairo_move_to(cr, 24, py + 18);
-    cairo_show_text(cr, "GDK Wayland Touch Delivery Log (s6sy761 -> phoc -> GTK3):");
+    cairo_show_text(cr, "GDK Wayland Touch Delivery Log (s6sy761 -> keel -> GTK3):");
 
     cairo_select_font_face(cr, "Monospace", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
     cairo_set_font_size(cr, 10.5);

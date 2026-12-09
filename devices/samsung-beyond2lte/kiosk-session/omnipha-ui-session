@@ -52,6 +52,8 @@ if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
     gsettings set mobi.phosh.phoc scale-to-fit false 2>/dev/null || true
     gsettings set org.gnome.desktop.sound event-sounds false 2>/dev/null || true
     gsettings set org.gnome.desktop.sound input-feedback-sounds false 2>/dev/null || true
+    gsettings set org.sigxcpu.feedbackd profile 'quiet' 2>/dev/null || true
+    gsettings set org.sigxcpu.feedbackd prefer-flash false 2>/dev/null || true
     gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark' 2>/dev/null || true
     gsettings set org.gnome.desktop.interface show-battery-percentage true 2>/dev/null || true
     if [ -r /usr/share/backgrounds/gnome/adwaita-l.jpg ]; then
@@ -66,9 +68,11 @@ if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
     gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type 'nothing' 2>/dev/null || true
     gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-battery-type 'nothing' 2>/dev/null || true
     gsettings set org.gnome.settings-daemon.plugins.power idle-dim true 2>/dev/null || true
-    # Keep lock-enabled=false while debian password is locked, while allowing DPMS idle blanking.
+    # Keep lock-enabled=false and require-unlock=false while debian password is locked,
+    # allowing DPMS idle blanking and swipe-to-unlock on manual lock.
     gsettings set org.gnome.desktop.session idle-delay 300 2>/dev/null || true
     gsettings set org.gnome.desktop.screensaver lock-enabled false 2>/dev/null || true
+    gsettings set mobi.phosh.shell.lockscreen require-unlock false 2>/dev/null || true
 fi
 
 rm -f "$RUNTIME_DIR/wayland-0" "$RUNTIME_DIR/wayland-0.lock" 2>/dev/null || true
@@ -77,7 +81,7 @@ KEEL_BIN="/usr/local/bin/keel"
 [ -x "$KEEL_BIN" ] || KEEL_BIN="/usr/local/bin/phoc"
 
 KEEL_INI="/usr/local/share/deck/keel.ini"
-[ -r "$KEEL_INI" ] || KEEL_INI="/usr/local/share/phosh/phoc.ini"
+[ -r "$KEEL_INI" ] || KEEL_INI="/usr/local/share/deck/phoc.ini"
 
 if command -v gnome-session >/dev/null 2>&1 && [ -r /usr/local/share/gnome-session/sessions/deck.session ]; then
     if command -v systemctl >/dev/null 2>&1; then

@@ -132,15 +132,23 @@ def _pgrep_pids(uid: int, pattern: str, exact: bool) -> list[str]:
     return [p.strip() for p in out.splitlines() if p.strip()]
 
 
+def _pgrep_any_pids(uid: int, specs: list[tuple[str, bool]]) -> list[str]:
+    for pattern, exact in specs:
+        pids = _pgrep_pids(uid, pattern, exact=exact)
+        if pids:
+            return pids
+    return []
+
+
 def check_session_health(session_uid: int, wayland_socket: Path) -> tuple[bool, dict[str, object]]:
-    """Verify keel (phoc), deck (phosh), rudder (phosh-osk-stevia), greetd, and wayland-0."""
+    """Verify keel (or phoc), deck (or phosh), rudder (or phosh-osk-stevia), greetd, and wayland-0."""
     rc_greetd, out_greetd, _ = _run_cmd(["systemctl", "is-active", "greetd"])
     greetd_state = out_greetd.strip() or f"rc={rc_greetd}"
     greetd_ok = rc_greetd == 0 and greetd_state == "active"
 
-    phoc_pids = _pgrep_pids(session_uid, "phoc", exact=True)
-    phosh_pids = _pgrep_pids(session_uid, "phosh", exact=True)
-    osk_pids = _pgrep_pids(session_uid, "phosh-osk-stevia", exact=False)
+    keel_pids = _pgrep_any_pids(session_uid, [("keel", True), ("phoc", True)])
+    deck_pids = _pgrep_any_pids(session_uid, [("deck", True), ("phosh", True)])
+    rudder_pids = _pgrep_any_pids(session_uid, [("rudder", True), ("phosh-osk-stevia", False)])
 
     socket_ok = False
     try:
@@ -150,14 +158,14 @@ def check_session_health(session_uid: int, wayland_socket: Path) -> tuple[bool, 
         socket_ok = False
 
     session_ok = bool(
-        greetd_ok and phoc_pids and phosh_pids and osk_pids and socket_ok
+        greetd_ok and keel_pids and deck_pids and rudder_pids and socket_ok
     )
     details: dict[str, object] = {
         "ok": session_ok,
         "greetd_state": greetd_state,
-        "phoc_pids": phoc_pids,
-        "phosh_pids": phosh_pids,
-        "osk_pids": osk_pids,
+        "keel_pids": keel_pids,
+        "deck_pids": deck_pids,
+        "rudder_pids": rudder_pids,
         "wayland_socket": str(wayland_socket),
         "wayland_socket_ok": socket_ok,
     }
