@@ -3,6 +3,9 @@ set -eu
 
 export WLR_BACKENDS=drm,libinput
 export XDG_CURRENT_DESKTOP=Phosh:GNOME
+export XDG_SESSION_DESKTOP=phosh
+export XDG_SESSION_TYPE=wayland
+export GDMSESSION=phosh
 export XDG_DATA_DIRS="/usr/local/share:/usr/share${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
 export QT_QPA_PLATFORM=wayland
 export QT_QUICK_CONTROLS_MOBILE=true
@@ -23,16 +26,39 @@ if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
 fi
 
 if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+    if command -v dbus-update-activation-environment >/dev/null 2>&1; then
+        dbus-update-activation-environment --systemd \
+            WLR_BACKENDS XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP \
+            XDG_SESSION_TYPE GDMSESSION XDG_DATA_DIRS \
+            QT_QPA_PLATFORM QT_QUICK_CONTROLS_MOBILE MOZ_ENABLE_WAYLAND \
+            2>/dev/null || true
+    fi
     gsettings set org.gnome.desktop.a11y.applications screen-keyboard-enabled true 2>/dev/null || true
     gsettings set mobi.phosh.shell enable-suspend false 2>/dev/null || true
-    gsettings set mobi.phosh.shell favorites "['org.gnome.Console.desktop']" 2>/dev/null || true
+    gsettings set mobi.phosh.shell favorites "['org.gnome.Console.desktop', 'org.gnome.Settings.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.Epiphany.desktop', 'org.gnome.TextEditor.desktop']" 2>/dev/null || true
     gsettings set mobi.phosh.phoc auto-maximize true 2>/dev/null || true
     gsettings set mobi.phosh.phoc scale-to-fit false 2>/dev/null || true
     gsettings set org.gnome.desktop.sound event-sounds false 2>/dev/null || true
     gsettings set org.gnome.desktop.sound input-feedback-sounds false 2>/dev/null || true
-    # Kiosk policy: debian user has a locked password, so keep display awake and unlocked.
-    gsettings set org.gnome.desktop.session idle-delay 0 2>/dev/null || true
+    gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark' 2>/dev/null || true
+    gsettings set org.gnome.desktop.interface show-battery-percentage true 2>/dev/null || true
+    gsettings set org.gnome.settings-daemon.plugins.power ambient-enabled false 2>/dev/null || true
+    gsettings set org.gnome.settings-daemon.plugins.power power-button-action 'nothing' 2>/dev/null || true
+    gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type 'nothing' 2>/dev/null || true
+    gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-battery-type 'nothing' 2>/dev/null || true
+    gsettings set org.gnome.settings-daemon.plugins.power idle-dim true 2>/dev/null || true
+    # Keep lock-enabled=false while debian password is locked, while allowing DPMS idle blanking.
+    gsettings set org.gnome.desktop.session idle-delay 300 2>/dev/null || true
     gsettings set org.gnome.desktop.screensaver lock-enabled false 2>/dev/null || true
+fi
+
+rm -f "$RUNTIME_DIR/wayland-0" "$RUNTIME_DIR/wayland-0.lock" 2>/dev/null || true
+
+if command -v gnome-session >/dev/null 2>&1 && [ -r /usr/local/share/gnome-session/sessions/phosh.session ]; then
+    if command -v systemctl >/dev/null 2>&1; then
+        systemctl --user reset-failed 2>/dev/null || true
+    fi
+    exec /usr/local/bin/phoc -v -S --no-xwayland -C /usr/local/share/phosh/phoc.ini -E "gnome-session --session=phosh" > /tmp/phoc.log 2>&1
 fi
 
 PHOC_PID=""
@@ -45,8 +71,6 @@ cleanup() {
     done
 }
 trap cleanup EXIT INT TERM HUP
-
-rm -f "$RUNTIME_DIR/wayland-0" "$RUNTIME_DIR/wayland-0.lock" 2>/dev/null || true
 
 /usr/local/bin/phoc -v -S --no-xwayland -C /usr/local/share/phosh/phoc.ini > /tmp/phoc.log 2>&1 &
 PHOC_PID=$!
