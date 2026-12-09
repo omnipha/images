@@ -673,7 +673,124 @@ Read-only inspection of the Debian rootfs and persistent journal
   succeeds; the boot #3 report line was a T0 sampling-timing artifact before
   initial sync finished. No `systemd-timesyncd` changes were staged.
 
-## 11. Remaining out-of-scope gaps
+## 11. Completion pipeline kiosk evidence capture (#13)
+
+> [!IMPORTANT]
+> **Measured-only status:**
+> - **No reboot was performed** — `/boot/ubootefi.var` remains armed (`7aeb485e79de437098365ab235a9b722`,
+>   `1336` B, `LoaderEntryOneShot=debian-s10.conf`), `/boot/ubootefi.var.orig`
+>   (`3d85559fa46e64a5a2c44edee7cbbab5`, `1232` B), `/boot/loader/loader.conf`,
+>   and all 4 entries (including `safemode.conf`) are unchanged.
+> - **The completion pipeline remains at `STAGE=WAIT`** and physical finger
+>   touch + live `DEBBOOT`/`RESTORE` kiosk evidence remain pending until the
+>   next real Debian boot.
+
+### Committed script & additive kiosk evidence in `measure_debian_stability()`
+
+The staged completion pipeline script
+`/var/lib/machines/debian-s10/usr/local/sbin/debian-s10-complete-after-tap` is
+now committed byte-identically as
+[debian-s10-complete-after-tap](completion-pipeline/debian-s10-complete-after-tap)
+(live and repo MD5 `59449638342b256acd5c555ab835ddd9`). State-machine semantics
+(`WAIT -> ARMED -> DEFAULT -> DEBBOOT -> ROLLBACK -> RESTORE -> COMPLETE`, guard
+conditions, `restore_nura_and_fail` paths, and `STABILITY_MIN_SEC=600`) are
+unchanged.
+
+Every Debian-side stability measurement (`measure_debian_stability()`, used by
+`STAGE 4: DEBBOOT` and `STAGE 6: RESTORE`) now calls `collect_kiosk_evidence()`
+and appends the following supervisor-readable fields to `report.txt`:
+
+- **`kiosk_gsettings_idle_delay=<value|unavailable>`** — readback of
+  `org.gnome.desktop.session idle-delay` as user `debian` on
+  `DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus` (expected on live
+  Debian: `uint32 0`).
+- **`kiosk_gsettings_lock_enabled=<value|unavailable>`** — readback of
+  `org.gnome.desktop.screensaver lock-enabled` as user `debian` on
+  `DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus` (expected on live
+  Debian: `false`).
+- **`timedatectl_clock_sync=<line|unavailable>`** — exact
+  `System clock synchronized: ...` line from `timedatectl` (expected on live
+  Debian at `T >= 600` s with WLAN: `System clock synchronized: yes`).
+- **`timedatectl_ntp_service=<line|unavailable>`** — exact `NTP service: ...`
+  line from `timedatectl` (expected: `NTP service: active`).
+- **`kiosk_screenshot=<path (bytes)|unavailable>`** — captures
+  `screen-kiosk-unlocked.png` in the pipeline log directory
+  (`/var/log/debian-s10-complete/screen-kiosk-unlocked.png` live on Debian,
+  `<dry-run-dir>/complete/screen-kiosk-unlocked.png` in `--dry-run`) via
+  `grim` as user `debian` with `XDG_RUNTIME_DIR=/run/user/1000` and
+  `WAYLAND_DISPLAY=wayland-0` (after `>= 600` s uptime, past the `300` s idle
+  threshold).
+- **Failure-tolerance indicator:** if any of `gsettings`, `timedatectl`, or
+  `grim` / session bus / Wayland socket is unavailable, the script logs
+  `kiosk evidence: unavailable` without failing `measure_debian_stability()` or
+  changing any stage transition (otherwise it logs `kiosk_evidence=ok`).
+
+### Next-reboot checklist continuity
+
+The existing next-reboot checklist stays valid without modification:
+
+1. **Physical finger tap (`s6sy761`):** the next `mb007` reboot consumes
+   `LoaderEntryOneShot=debian-s10.conf` and starts the `1800` s tap window; a
+   human taps `>= 1` target ring on the physical panel so
+   `/var/log/debian-s10-finger-check/STATUS` records `STATUS=done` and
+   `report.txt` records `real_tap_ok=1` (`idle-delay 0` / `lock-enabled false`
+   preserved at the end of the window).
+2. **`DEBBOOT` & `RESTORE` pipeline evidence:** once the completion pipeline
+   advances through `ARMED -> DEFAULT -> DEBBOOT -> ROLLBACK -> RESTORE -> COMPLETE`,
+   inspect `/var/lib/machines/debian-s10/var/log/debian-s10-complete/report.txt`
+   for `kiosk_gsettings_idle_delay=uint32 0`,
+   `kiosk_gsettings_lock_enabled=false`,
+   `timedatectl_clock_sync=System clock synchronized: yes`,
+   `timedatectl_ntp_service=NTP service: active`, `kiosk_evidence=ok`, and the
+   captured
+   `/var/lib/machines/debian-s10/var/log/debian-s10-complete/screen-kiosk-unlocked.png`
+   (showing the unlocked `deck` session past `300` s idle).
+
+### Verification evidence (no reboot, temp copies only)
+
+- **Syntax & byte-identity:** `bash -n` and `sh -n` passed on both Nura and
+  inside `chroot /var/lib/machines/debian-s10`; `cmp -s` confirmed the live
+  rootfs script and committed repo copy are byte-identical (MD5
+  `59449638342b256acd5c555ab835ddd9`).
+- **No-evidence guard & repeat idempotency (`--sim-finger-ok 0` on temp `.orig` copy):**
+  stopped at `STAGE=WAIT`, wrote no `STATUS` file, left temp `ubootefi.var` at
+  `3d85559fa46e64a5a2c44edee7cbbab5`, and a repeat run recorded `STAGE_RECORDED=WAIT`
+  only once.
+- **Full `--dry-run` walk on temp copy of `/boot/ubootefi.var.orig`:**
+  walked `WAIT -> ARMED -> DEFAULT -> DEBBOOT -> ROLLBACK -> RESTORE -> COMPLETE`
+  with `STATUS=complete` (`EFFECTIVE_DEFAULT=debian-s10.conf`,
+  `UBOOTEFI_MD5=c9e9d904eae5f593dbe5621390ccee12`), each stage recorded once in
+  `report.txt`. Both `STAGE 4: DEBBOOT STABILITY MEASUREMENT` and
+  `STAGE 6: RESTORE STABILITY MEASUREMENT` logged:
+  - `kiosk_gsettings_idle_delay=unavailable`
+  - `kiosk_gsettings_lock_enabled=unavailable`
+  - `timedatectl_clock_sync=System clock synchronized: yes`
+  - `timedatectl_ntp_service=NTP service: active`
+  - `kiosk_screenshot=unavailable`
+  - `kiosk evidence: unavailable`
+  - `stability_result=PASS`
+  proving failure tolerance when no `debian` user/session bus/Wayland socket is
+  present on Nura. Mid-flight (`2412 -> 2412` B) and post-`COMPLETE`
+  (`8211 -> 8211` B, `STATUS` MD5 `13868340b7e5c6f1150e1b201ee04f4a` unchanged)
+  repeat dry runs were idempotent with no duplicate stages, var mutation, or
+  reboot request.
+- **Isolated chroot live-bus `gsettings` check (`unshare -m`):** with a
+  throwaway `dbus-daemon` listening on `/run/user/1000/bus` inside the Debian
+  chroot, `runuser -u debian -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus gsettings get`
+  returned `uint32 0` (`idle-delay`) and `false` (`lock-enabled`) while leaving
+  `/var/lib/machines/debian-s10/run/user/`, `debian-s10-complete/`, and
+  `debian-s10-finger-check/` untouched.
+- **Live `/boot/*` files BEFORE and AFTER all tests (byte-identical, mtimes unchanged):**
+  - `/boot/ubootefi.var`: `7aeb485e79de437098365ab235a9b722` (`1336` B, `2026-12-09 02:44:38 +0000`)
+  - `/boot/ubootefi.var.orig`: `3d85559fa46e64a5a2c44edee7cbbab5` (`1232` B, `2026-12-08 20:35:16 +0000`)
+  - `/boot/ubootefi.var.bak-20261209T024439Z`: `3d85559fa46e64a5a2c44edee7cbbab5` (`1232` B, `2026-12-09 02:44:38 +0000`)
+  - `/boot/loader/loader.conf`: `81d64989ce41b16d6b9bcf80d8256b7c` (`65` B, `2026-12-07 02:58:24 +0000`)
+  - `/boot/loader/entries/debian-s10.conf`: `8b9766dd8d5faa832fec81784051efd2` (`555` B, `2026-12-08 21:30:34 +0000`)
+  - `/boot/loader/entries/pmos-mb007.conf`: `5f16f791f4bd5ebae114b14592def533` (`571` B, `2026-12-07 08:53:08 +0000`)
+  - `/boot/loader/entries/pmos-s10-prod-c08cce262.conf`: `2a916458013012642660872258d48794` (`533` B, `2026-12-07 02:58:24 +0000`)
+  - `/boot/loader/entries/safemode.conf`: `51fb0408a791aa6c96e8a050e6105fbd` (`422` B, `2026-11-13 15:02:00 +0000`)
+
+## 12. Remaining out-of-scope gaps
 
 Not implemented or verified in this issue:
 
