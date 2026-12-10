@@ -204,3 +204,18 @@ Verified live on `mb007` (`7.2.0-rc2-g8701d290901f`, `omnipha/linux-samsung-s10-
 - **USB Gadget (`usb0`) `systemd-udevd` & `ModemManager` Warning Cleanup**:
   - Installed [systemd/10-beyond2lte-usb-gadget.link](systemd/10-beyond2lte-usb-gadget.link) (`/etc/systemd/network/10-beyond2lte-usb-gadget.link`, `Type=gadget`, `MACAddressPolicy=none`) and [udev/79-beyond2lte-usb-gadget.rules](udev/79-beyond2lte-usb-gadget.rules) (`/etc/udev/rules.d/79-beyond2lte-usb-gadget.rules`, `ENV{ID_MM_DEVICE_IGNORE}="1"`).
   - Verified live via `udevadm trigger --action=add /sys/class/net/usb0` (`ID_NET_LINK_FILE=/etc/systemd/network/10-beyond2lte-usb-gadget.link`, `ID_MM_DEVICE_IGNORE=1`, `0` `systemd-udevd` `Device or resource busy` warnings in `journalctl`).
+
+## 18. Portrait Orientation Fix (`7.2.0-rc2-g2e0608af1511`, `omnipha/linux-samsung-s10-exynos9820#343`) (`2026-12-10`)
+
+- **Root Cause & Kernel DT Fix (`exynos9820-beyond2lte.dts`)**:
+  - With the phone held upright, `ssp-bcm477x-accel` (`iio:device9`) reported `raw = (68, 3692, -1817)` and the previous DT `mount-matrix` (`-1, 0, 0; 0, 1, 0; 0, 0, -1`) inverted Linux IIO X/Y polarity, causing `iio-sensor-proxy` to report `AccelerometerOrientation='bottom-up'` and `deck` to apply `DSI-1` `Transform: 180`.
+  - Updated `sensorhub@0` `mount-matrix` in `arch/arm64/boot/dts/exynos/exynos9820-beyond2lte.dts` to `(1, 0, 0; 0, -1, 0; 0, 0, -1)` (`omnipha/linux-samsung-s10-exynos9820#343`, `935b6ef3a` on `main`).
+- **Measured on `mb007` (`7.2.0-rc2-g2e0608af1511`, `debian-s10.conf`)**:
+  - `/sys/bus/iio/devices/iio:device9/in_mount_matrix` reads `1, 0, 0; 0, -1, 0; 0, 0, -1` directly from DT with no userspace hwdb/udev override.
+  - `net.hadess.SensorProxy` reports `AccelerometerOrientation="normal"` and `AccelerometerTilt="tilted-up"`; `wlr-randr` reports `DSI-1` `1440x3040 px, 60.000000 Hz`, `Scale: 3.000000`, `Transform: normal`.
+  - Verified all four display transforms (`normal`, `90`, `180`, `270`) via `wlr-randr`, `grim` (`1440x3039` portrait / `3040x1440` landscape), and `omnipha-uinput-touch-probe` (`[0..4096]x[0..4096]` matching `s6sy761`, raw `(1024, 768)`) into a fullscreen GTK3 Wayland window with `LIBINPUT_CALIBRATION_MATRIX="1 0 0 0 1 0"`:
+    - `normal` (`480x1013`): `(119.97, 189.89)` (expected `(120.00, 190.00)`)
+    - `90` (`1013x480`): `(823.11, 119.97)` (expected `(823.33, 120.00)`)
+    - `180` (`480x1013`): `(360.03, 823.11)` (expected `(360.00, 823.33)`)
+    - `270` (`1013x480`): `(189.89, 360.03)` (expected `(190.00, 360.00)`)
+  - Restored `orientation-lock=false` and `Transform: normal`, promoted `7.2.0-rc2-g2e0608af1511` to `/boot/loader/entries/debian-s10.conf` (keeping `debian-s10-prev-134d47b0a.conf`, `debian-s10-prev-862391494.conf`, `pmos-s10-prod-c08cce262.conf`, and untouched `safemode.conf`), and verified `systemctl is-system-running` = `running`, `0` failed units, `dmesg -l err,crit,alert,emerg` empty, `journalctl -b -p err` empty, `wpctl` `Volume: 0.59 [MUTED]`, `s10-bt-health` `healthy`, `Panfrost` `7.135 ms`, and `s10-sensorhub`, `iio-sensor-proxy`, `s10-cp-bringup`, `ModemManager`, `bluetooth`, `NetworkManager`, `greetd` all `active`.
