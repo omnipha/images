@@ -273,4 +273,17 @@ Verified live on `mb007` (`7.2.0-rc2-g8701d290901f`, `omnipha/linux-samsung-s10-
   - `DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent xvfb-run -a meson test --no-suite screenshots --num-processes 1 -C _build`: `76/76 OK` (`test-input-surface OK 0.87 s`).
   - Installed `/usr/local/bin/rudder`, restarted `greetd`, and ran `3` `PowerSaveMode 3 -> 0` + rapid mid-animation `SetVisible` (`0.12 s` / `0.7 s`) cycles: `journalctl --user -u rudder` logged `0` `Animation did not finish in time` warnings, `0` failed user units, `@DEFAULT_AUDIO_SINK@` `Volume: 0.59 [MUTED]`.
 
+## 24. `Megapixels` `ak7374` Contrast Autofocus & `.dcp` Color Profiles (`2026-12-11`)
+
+- **Autofocus & UI Focus Sync ([megapixels-beyond2lte.patch](megapixels/megapixels-beyond2lte.patch))**:
+  - Fixed `src/io_pipeline.c` (`start_focus()` writing `1` to `V4L2_CID_FOCUS_ABSOLUTE`, `update_controls()` checking `!state_io.gain.manual_req` and applying `focus.value_req = 0` on every auto frame, and `update_state()` clobbering `init_controls()` on camera switches), `src/state.h` / `src/process_pipeline.h` / `src/main.c` (`.focus.min`, `.exposure.min`, `.can_af_trigger`, `has_auto_focus_start`, `run_camera_switch_action()` manual-flag reset, and `open_focus_controls()` min bound), and `src/process_pipeline.c` (replaced unsigned `(y - last_y)^2` wrap-around and hardcoded `200..1023` sweep with signed 2D central-ROI gradient sharpness, dark-luma guard `avg_luma < 8.0`, and coarse-to-fine sweep over `[focus.min .. focus.max]` + `mp_process_pipeline_focus()`). Rebuilt and installed `/usr/local/bin/megapixels`.
+- **Neutral `.dcp` Calibration Profiles ([gen-dcp.py](megapixels/gen-dcp.py))**:
+  - Generated and installed `samsung,beyond2lte,{rear,front,wide,tele}.dcp` (`0644`, `446`/`448` bytes) under `/etc/megapixels/config/` with Standard Illuminant A (`17`) / D65 (`21`) baseline matrices and `ProfileToneCurve` (`[0.0, 0.0, 0.25, 0.54, 1.0, 1.0]`). Note: per-sensor ColorChecker calibration remains open.
+- **Measured live on `mb007` (`7.2.0-rc2-g0e73f67ea9a6`)**:
+  - Verified all `4` `.dcp` profiles load cleanly in `libdng_load_calibration_file` (`ill=(17,21)`, `tone_len=6`).
+  - Live `v4l2-ctl -d /dev/v4l-subdev2 -C focus_absolute` trace during `megapixels` startup confirmed coarse (`0..511` in `31`-step increments) + fine (`124..186`) sweep settling stably at `186` without slamming to `0`, and verified re-sweep from `120` -> `501` (`Rear`) in an indoor close-range run.
+  - Full 4-camera switch (`Rear` -> `Front` -> `Wide` -> `Tele` -> `Rear`) loaded `/etc/megapixels/config/samsung,beyond2lte,{rear,front,wide,tele}.dcp` with zero `No calibration` warnings; captured `4032x3024` `10`-bit DNG (`Color Matrix 1`/`2`, `Forward Matrix 1`/`2`) and processed `17M` JPEG via `postprocess.sh` (`dcraw_emu` + `convert` + `exiftool`).
+  - Post-test health: `systemctl is-system-running` `running`, `0` failed system or user units, `@DEFAULT_AUDIO_SINK@` `Volume: 0.59 [MUTED]`.
+
+
 
