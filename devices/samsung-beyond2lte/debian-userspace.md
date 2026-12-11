@@ -308,5 +308,16 @@ Verified live on `mb007` (`7.2.0-rc2-g8701d290901f`, `omnipha/linux-samsung-s10-
   - `calls-daemon.service` (`gnome-calls 48.2`) D-Bus-activated `callaudiod` (`org.mobian_project.CallAudio`), and `SelectMode(1)` -> `EnableSpeaker(true)` -> `EnableSpeaker(false)` -> `SelectMode(0)` switched `S10` ports (`mb007-s10-speaker` <-> `mb007-s10-earpiece`) and `Bottom Digital PCM` (`722 [-11.88dB]` <-> `0 [-99999.99dB]`) while `Receiver Digital PCM` stayed active and `@DEFAULT_AUDIO_SINK@` remained `Volume: 0.59 [MUTED]`.
   - Limitations: speaker playback output was not tested (kept `[MUTED]`), and `callaudiod` `MuteMic` returns `false` because `S10` and `S10Mic` are separate ALSA cards (`S10` has no capture source on the same card).
 
+## 27. `brcmfmac` Scan MAC Randomization Disable & Wi-Fi Watchdog (`2026-12-11`)
+
+- **Symptom**: On `mb007` (`7.2.0-rc2-gfa6dfc041760`, `BCM4375/5` `wlp1s0`), Debian's `/usr/lib/NetworkManager/conf.d/no-mac-addr-change.conf` excluded only `eagle_sdio`/`wl`, leaving `NetworkManager` randomizing `wlp1s0`'s MAC address on scans (`set-hw-addr (scanning)`), accompanied by `brcmf_escan_timeout: timer expired`, `Failed to initiate sched scan`, and a `5m15s` disconnection (`08:55:37`–`09:00:52 UTC`).
+- **Fix (adapted from `omnipha/linux-samsung-s10-exynos9820` `Documentation/beyond1lte/` commit `fd8f69f63`)**:
+  - Added [90-beyond2lte-wifi.conf](wifi/90-beyond2lte-wifi.conf) (`wifi.scan-rand-mac-address=no`, `wifi.powersave=2`, superseding untracked `99-mb007-wifi-powersave.conf`), [beyond2lte-wifi-watchdog](wifi/beyond2lte-wifi-watchdog) (auto-detecting the `brcmfmac` netdev `wlp1s0` and matching `CTRL-EVENT-SCAN-FAILED`, `brcmf_cfg80211_scan: scan error`, `brcmf_escan_timeout: timer expired`, `Failed to initiate sched scan`, and commonring `-12` errors), [beyond2lte-wifi-watchdog.service](wifi/beyond2lte-wifi-watchdog.service), [beyond2lte-wifi-resume.service](wifi/beyond2lte-wifi-resume.service), [install-beyond2lte-wifi-watchdog](wifi/install-beyond2lte-wifi-watchdog), and [test-beyond2lte-wifi-watchdog](wifi/test-beyond2lte-wifi-watchdog).
+- **Measured live on `mb007` (`7.2.0-rc2-gfa6dfc041760`)**:
+  - `./devices/samsung-beyond2lte/wifi/test-beyond2lte-wifi-watchdog`: `14/14` unit tests passed (`0.732s`).
+  - `NetworkManager --print-config` confirms `wifi.scan-rand-mac-address=no` and `wifi.powersave=2`; `beyond2lte-wifi-watchdog.service` is `active (running)` and `beyond2lte-wifi-watchdog --status` reports `beyond2lte_dt=yes`, `nm_conf=configured`, `iface=wlp1s0`, `iface_present=yes`, `iface_operstate=up`.
+  - `3/3` consecutive `nmcli dev wifi list --rescan yes` cycles completed with `0` `set-hw-addr` MAC flips and `0` `brcmf_escan_timeout`/scan errors; `ping -c 2 -W 2 1.1.1.1` passed (`0%` loss, `14.5 ms` avg).
+
+
 
 
