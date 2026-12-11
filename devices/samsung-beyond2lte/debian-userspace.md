@@ -330,7 +330,15 @@ Verified live on `mb007` (`7.2.0-rc2-g8701d290901f`, `omnipha/linux-samsung-s10-
   - Camera-to-H.264 hardware recording verified cleanly with zero new `dmesg` errors: `gst-launch-1.0 -e libcamerasrc ! video/x-raw,width=640,height=480 ! videoconvert ! video/x-raw,format=NV12,framerate=30/1 ! queue ! v4l2h264enc ! h264parse ! matroskamux ! filesink` (`9.6M` MKV, `EOS`) and `pipewiresrc num-buffers=30 ... ! v4l2h264enc ! h264parse ! matroskamux ! filesink` (`4.7M` MKV, `EOS`).
   - GNOME `Snapshot` (`48.0.1`, `org.gnome.Snapshot`) opened via `OpenPipeWireRemote`, rendered live viewfinder on `DSI-1` (verified via `grim`), and captured a `1920x1080` JPEG (`531,551` B, `software=org.gnome.Snapshot`).
 
+## 29. `callaudiod` Split-Card Mic Mute Fix (`2026-12-11`)
 
-
-
+- **Symptom**: Because `S10` (`snd_soc_s10_abox`) and `S10Mic` (`snd_soc_s10_mic`) are separate ALSA cards, upstream `callaudiod` (`0.1.10-1+b2`) rejected `S10Mic` in `process_new_source()` (`info->card != self->card_id`), leaving `MicState = 0` (`UNKNOWN`) and `org.mobian_project.CallAudio.MuteMic(true/false)` returning `(false,)`.
+- **Fix ([callaudiod/](audio/callaudiod/README.md), [callaudiod-split-mic-card.patch](audio/callaudiod/callaudiod-split-mic-card.patch))**:
+  - Patched `src/cad-pulse.c` in Debian `callaudiod` `0.1.10` to detect an internal microphone card (`self->mic_card_id`, `device.form-factor = "internal"`, `PA_DEVICE_PORT_TYPE_MIC`, non-modem) during `init_card_info()` / card hotplug, select its capture source when `self->card_id` has none (preferring `self->card_id` if present), and sync `MicState` on `PA_SUBSCRIPTION_EVENT_SOURCE` `CHANGE`/`REMOVE`.
+  - Installed `/usr/local/bin/callaudiod` with `dpkg-divert` on `/usr/bin/callaudiod` -> `.distrib` and symlinked `/usr/bin/callaudiod`.
+- **Measured live on `mb007` (`7.3.8-00388-g76cb3ec3fd29`, `@DEFAULT_AUDIO_SINK@` kept `Volume: 0.59 [MUTED]`)**:
+  - `org.mobian_project.CallAudio` properties report `AudioMode = 0`, `SpeakerState = 0`, `MicState = 1` (`ON`).
+  - `MuteMic(true)` -> `(true,)`, `MicState = 0`, `@DEFAULT_AUDIO_SOURCE@` `Volume: 1.00 [MUTED]`, and `pw-record` (`48000` Hz, `S16`, `2ch`, `66560` frames) captured pure silence (`ch0_minmax=(0,0) rms0=0.00`, `ch1_minmax=(0,0) rms1=0.00`).
+  - `MuteMic(false)` -> `(true,)`, `MicState = 1`, `@DEFAULT_AUDIO_SOURCE@` `Volume: 1.00`, and `pw-record` (`67584` frames) captured live ambient audio (`ch0_minmax=(-50,-32) rms0=41.75`, `ch1_minmax=(-15,2) rms1=5.29`).
+  - `SelectMode(1)` -> `MuteMic(true)` -> `SelectMode(0)` automatically unmuted the microphone (`MicState = 1`), `EnableSpeaker(true/false)` returned `(true,)`, and external `wpctl set-mute @DEFAULT_AUDIO_SOURCE@ 1` synced `MicState = 0`.
 
