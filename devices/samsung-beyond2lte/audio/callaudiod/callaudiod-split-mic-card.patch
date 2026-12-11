@@ -1,0 +1,280 @@
+--- a/src/cad-pulse.c	2024-07-02 09:38:46.000000000 +0000
++++ b/src/cad-pulse.c	2026-12-11 23:02:10.993992156 +0000
+@@ -38,8 +38,10 @@
+     pa_context        *ctx;
+ 
+     int card_id;
++    int mic_card_id;
+     int sink_id;
+     int source_id;
++    int source_card_id;
+ 
+     gboolean has_voice_profile;
+     gchar *speaker_port;
+@@ -109,6 +111,8 @@
+     gboolean change = FALSE;
+     guint i;
+ 
++    CallAudioMicState new_mic_state;
++
+     if (eol != 0)
+         return;
+ 
+@@ -120,6 +124,12 @@
+     if (info->index != self->source_id)
+         return;
+ 
++    new_mic_state = info->mute ? CALL_AUDIO_MIC_OFF : CALL_AUDIO_MIC_ON;
++    if (self->mic_state != new_mic_state) {
++        self->mic_state = new_mic_state;
++        g_object_set(self->manager, "mic-state", self->mic_state, NULL);
++    }
++
+     for (i = 0; i < info->n_ports; i++) {
+         pa_source_port_info *port = info->ports[i];
+ 
+@@ -155,10 +165,15 @@
+         return;
+     if (info->monitor_of_sink != PA_INVALID_INDEX)
+         return;
+-    if (info->card != self->card_id || self->source_id != -1)
++    if (info->card != self->card_id && info->card != self->mic_card_id)
++        return;
++    /* Prefer a capture source on the primary card over a split mic card. */
++    if (self->source_id != -1 &&
++        (self->source_card_id == self->card_id || info->card != self->card_id))
+         return;
+ 
+     self->source_id = info->index;
++    self->source_card_id = info->card;
+     if (self->source_ports)
+         g_hash_table_destroy(self->source_ports);
+     self->source_ports = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+@@ -198,12 +213,12 @@
+     if (op)
+         pa_operation_unref(op);
+ 
+-    if (self->mic_state == CALL_AUDIO_MIC_UNKNOWN) {
+-        if (info->mute)
+-            self->mic_state = CALL_AUDIO_MIC_OFF;
+-        else
+-            self->mic_state = CALL_AUDIO_MIC_ON;
+-        g_object_set(self->manager, "mic-state", self->mic_state, NULL);
++    {
++        CallAudioMicState new_mic_state = info->mute ? CALL_AUDIO_MIC_OFF : CALL_AUDIO_MIC_ON;
++        if (self->mic_state != new_mic_state) {
++            self->mic_state = new_mic_state;
++            g_object_set(self->manager, "mic-state", self->mic_state, NULL);
++        }
+     }
+ 
+     target_port = get_available_source_port(info, NULL);
+@@ -442,6 +457,55 @@
+  * sound card
+  ******************************************************************************/
+ 
++static gboolean card_is_internal_mic(const pa_card_info *info)
++{
++    const gchar *prop;
++    gboolean has_mic = FALSE;
++    guint i;
++
++    prop = pa_proplist_gets(info->proplist, "alsa.card_name");
++    if (prop && g_str_has_prefix(prop, CARD_MODEM_NAME))
++        return FALSE;
++    prop = pa_proplist_gets(info->proplist, PA_PROP_DEVICE_CLASS);
++    if (prop && g_strcmp0(prop, CARD_MODEM_CLASS) == 0)
++        return FALSE;
++    prop = pa_proplist_gets(info->proplist, PA_PROP_DEVICE_FORM_FACTOR);
++    if (!prop || g_strcmp0(prop, CARD_FORM_FACTOR) != 0)
++        return FALSE;
++
++    for (i = 0; i < info->n_ports; i++) {
++        if (info->ports[i]->type == PA_DEVICE_PORT_TYPE_MIC) {
++            has_mic = TRUE;
++            break;
++        }
++    }
++
++    return has_mic;
++}
++
++static void init_mic_card_info(pa_context *ctx, const pa_card_info *info, int eol, void *data)
++{
++    CadPulse *self = data;
++    pa_operation *op;
++
++    if (eol != 0 || !info)
++        return;
++
++    if (info->index == self->card_id || self->mic_card_id >= 0)
++        return;
++
++    if (!card_is_internal_mic(info))
++        return;
++
++    self->mic_card_id = info->index;
++    g_debug("MIC CARD: idx=%u name='%s'", info->index, info->name);
++    if (self->card_id >= 0 && self->source_id < 0) {
++        op = pa_context_get_source_info_list(self->ctx, init_source_info, self);
++        if (op)
++            pa_operation_unref(op);
++    }
++}
++
+ static void init_card_info(pa_context *ctx, const pa_card_info *info, int eol, void *data)
+ {
+     CadPulse *self = data;
+@@ -454,7 +518,21 @@
+     if (eol != 0) {
+         if (self->card_id < 0) {
+             g_critical("No suitable card found, stopping here...");
++            return;
+         }
++
++        if (self->audio_mode != CALL_AUDIO_MODE_UNKNOWN)
++            g_object_set(self->manager, "audio-mode", self->audio_mode, NULL);
++
++        g_debug("CARD:   %s voice profile", self->has_voice_profile ? "has" : "doesn't have");
++
++        /* Found a suitable card, let's prepare the sink/source */
++        op = pa_context_get_sink_info_list(self->ctx, init_sink_info, self);
++        if (op)
++            pa_operation_unref(op);
++        op = pa_context_get_source_info_list(self->ctx, init_source_info, self);
++        if (op)
++            pa_operation_unref(op);
+         return;
+     }
+ 
+@@ -491,11 +569,19 @@
+     }
+ 
+     if (!has_speaker || !has_earpiece) {
+-        g_message("Card '%s' lacks speaker and/or earpiece port, skipping...",
+-                  info->name);
++        if (self->mic_card_id < 0 && card_is_internal_mic(info)) {
++            self->mic_card_id = info->index;
++            g_debug("MIC CARD: idx=%u name='%s'", info->index, info->name);
++        } else {
++            g_message("Card '%s' lacks speaker and/or earpiece port, skipping...",
++                      info->name);
++        }
+         return;
+     }
+ 
++    if (self->card_id >= 0)
++        return;
++
+     self->card_id = info->index;
+ 
+     g_debug("CARD: idx=%u name='%s'", info->index, info->name);
+@@ -512,20 +598,6 @@
+             break;
+         }
+     }
+-
+-    // We were able determine the current mode, set the corresponding D-Bus property
+-    if (self->audio_mode != CALL_AUDIO_MODE_UNKNOWN)
+-        g_object_set(self->manager, "audio-mode", self->audio_mode, NULL);
+-
+-    g_debug("CARD:   %s voice profile", self->has_voice_profile ? "has" : "doesn't have");
+-
+-    /* Found a suitable card, let's prepare the sink/source */
+-    op = pa_context_get_sink_info_list(self->ctx, init_sink_info, self);
+-    if (op)
+-        pa_operation_unref(op);
+-    op = pa_context_get_source_info_list(self->ctx, init_source_info, self);
+-    if (op)
+-        pa_operation_unref(op);
+ }
+ 
+ /******************************************************************************
+@@ -562,8 +634,15 @@
+     CadPulse *self = data;
+     pa_operation *op;
+ 
+-    self->card_id = self->sink_id = self->source_id = -1;
+-    self->sink_ports = self->source_ports = NULL;
++    self->card_id = self->mic_card_id = self->sink_id = self->source_id = self->source_card_id = -1;
++    if (self->sink_ports) {
++        g_hash_table_destroy(self->sink_ports);
++        self->sink_ports = NULL;
++    }
++    if (self->source_ports) {
++        g_hash_table_destroy(self->source_ports);
++        self->source_ports = NULL;
++    }
+ 
+     op = pa_context_get_card_info_list(self->ctx, init_card_info, self);
+     if (op)
+@@ -599,33 +678,52 @@
+         if (idx == self->source_id && kind == PA_SUBSCRIPTION_EVENT_REMOVE) {
+             g_debug("source %u removed", idx);
+             self->source_id = -1;
+-            g_hash_table_destroy(self->source_ports);
+-            self->source_ports = NULL;
++            self->source_card_id = -1;
++            if (self->source_ports) {
++                g_hash_table_destroy(self->source_ports);
++                self->source_ports = NULL;
++            }
++            if (self->card_id >= 0) {
++                op = pa_context_get_source_info_list(ctx, init_source_info, self);
++                if (op)
++                    pa_operation_unref(op);
++            }
+         } else if (kind == PA_SUBSCRIPTION_EVENT_NEW) {
+             g_debug("new source %u", idx);
+             op = pa_context_get_source_info_by_index(ctx, idx, init_source_info, self);
+             if (op)
+                 pa_operation_unref(op);
++        } else if (idx == self->source_id && kind == PA_SUBSCRIPTION_EVENT_CHANGE) {
++            op = pa_context_get_source_info_by_index(ctx, idx, change_source_info, self);
++            if (op)
++                pa_operation_unref(op);
+         }
+         break;
+     case PA_SUBSCRIPTION_EVENT_CARD:
+         if (self->card_id < 0 && kind == PA_SUBSCRIPTION_EVENT_NEW) {
+             g_debug("card %u added, but no valid card detected yet, retrying...", idx);
+             g_idle_add(init_pulseaudio_objects, self);
+-        } else if (idx == self->card_id && kind == PA_SUBSCRIPTION_EVENT_CHANGE) {
++        } else if (self->mic_card_id < 0 && self->source_id < 0 && kind == PA_SUBSCRIPTION_EVENT_NEW) {
++            op = pa_context_get_card_info_by_index(ctx, idx, init_mic_card_info, self);
++            if (op)
++                pa_operation_unref(op);
++        } else if ((idx == self->card_id || (self->source_card_id >= 0 && idx == self->source_card_id)) &&
++                   kind == PA_SUBSCRIPTION_EVENT_CHANGE) {
+             g_debug("card %u changed", idx);
+-            if (self->sink_id != -1) {
++            if (idx == self->card_id && self->sink_id != -1) {
+                 op = pa_context_get_sink_info_by_index(ctx, self->sink_id,
+                                                        change_sink_info, self);
+                 if (op)
+                     pa_operation_unref(op);
+             }
+-            if (self->source_id != -1) {
++            if (idx == self->source_card_id && self->source_id != -1) {
+                 op = pa_context_get_source_info_by_index(ctx, self->source_id,
+                                                          change_source_info, self);
+                 if (op)
+                     pa_operation_unref(op);
+             }
++        } else if (idx == self->mic_card_id && kind == PA_SUBSCRIPTION_EVENT_REMOVE) {
++            self->mic_card_id = -1;
+         }
+         break;
+     default:
+@@ -750,6 +848,11 @@
+ static void cad_pulse_init(CadPulse *self)
+ {
+     self->manager = G_OBJECT(cad_manager_get_default());
++    self->card_id = -1;
++    self->mic_card_id = -1;
++    self->sink_id = -1;
++    self->source_id = -1;
++    self->source_card_id = -1;
+     self->audio_mode = CALL_AUDIO_MODE_UNKNOWN;
+     self->speaker_state = CALL_AUDIO_SPEAKER_UNKNOWN;
+     self->mic_state = CALL_AUDIO_MIC_UNKNOWN;
