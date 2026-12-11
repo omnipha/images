@@ -318,6 +318,19 @@ Verified live on `mb007` (`7.2.0-rc2-g8701d290901f`, `omnipha/linux-samsung-s10-
   - `NetworkManager --print-config` confirms `wifi.scan-rand-mac-address=no` and `wifi.powersave=2`; `beyond2lte-wifi-watchdog.service` is `active (running)` and `beyond2lte-wifi-watchdog --status` reports `beyond2lte_dt=yes`, `nm_conf=configured`, `iface=wlp1s0`, `iface_present=yes`, `iface_operstate=up`.
   - `3/3` consecutive `nmcli dev wifi list --rescan yes` cycles completed with `0` `set-hw-addr` MAC flips and `0` `brcmf_escan_timeout`/scan errors; `ping -c 2 -W 2 1.1.1.1` passed (`0%` loss, `14.5 ms` avg).
 
+## 28. `libcamera` `simple` Pipeline, SoftISP, PipeWire Camera & GNOME `Snapshot` (`2026-12-11`)
+
+- **Patch & Build ([libcamera/](libcamera/README.md), [libcamera-exynos9820-beyond2lte.patch](libcamera/libcamera-exynos9820-beyond2lte.patch))**:
+  - Patched Debian `trixie` `libcamera` `0.4.0-7` (`--prefix=/usr/local --libdir=lib/aarch64-linux-gnu`) to add `{ "exynos9820-csis", {}, true }` to `SimplePipelineHandler` (`src/libcamera/pipeline/simple/simple.cpp`), add `CameraSensorHelperS5kCis` (`blackLevel_ = 4096`, `AnalogueGainLinear{ 1, 0, 0, 32 }`) in `src/ipa/libipa/camera_sensor_helper.cpp`, and register `unitCellSize` + `{ 2, 2, 2, 2 }` sensor delays in `src/libcamera/sensor/camera_sensor_properties.cpp` for `s5k2l4`, `s5k3j1`, `s5k3m3`, `s5k3p9`, and `s5k4ha`.
+  - Installed `/usr/local/lib/aarch64-linux-gnu/{libcamera.so.0.4.0,libcamera-base.so.0.4.0}`, `/usr/local/lib/aarch64-linux-gnu/libcamera/ipa_soft_simple.so` (verified via `ipa_verify`: `IPA module signature is valid`), `/usr/local/libexec/libcamera/soft_ipa_proxy`, `/usr/local/bin/cam`, and diverted `/usr/lib/aarch64-linux-gnu/gstreamer-1.0/libgstlibcamera.so` -> `.distrib` to `/usr/local/lib/aarch64-linux-gnu/gstreamer-1.0/libgstlibcamera.so`.
+- **Measured live on `mb007` (`7.2.0-rc2-gfa6dfc041760`, `@DEFAULT_AUDIO_SINK@` kept `[MUTED]`)**:
+  - `/usr/local/bin/cam -l` (as `debian` uid 1000 via `/dev/udmabuf`) enumerates all `5` cameras (`s5k2l4`, `s5k3p9`, `s5k3j1`, `s5k3m3`, `s5k4ha`) with zero `CameraSensorProperties` / `CameraSensorHelper` warnings (`IPASoft: Exposure 16-25232, gain 1-16 (0.15)`).
+  - `cam -c 1..5 -s width=1280,height=720 -C10` streamed `10/10` SoftISP-debayered frames from every camera (`15–30 fps`, `20–60 fps` on `s5k3p9`).
+  - `wireplumber` / `pipewire` (`libspa-0.2-libcamera`) exposes all `5` `[libcamera]` `Video/Source` nodes (`media.role = "Camera"`), and `org.freedesktop.portal.Camera IsCameraPresent` is `true`.
+  - Camera-to-H.264 hardware recording verified cleanly with zero new `dmesg` errors: `gst-launch-1.0 -e libcamerasrc ! video/x-raw,width=640,height=480 ! videoconvert ! video/x-raw,format=NV12,framerate=30/1 ! queue ! v4l2h264enc ! h264parse ! matroskamux ! filesink` (`9.6M` MKV, `EOS`) and `pipewiresrc num-buffers=30 ... ! v4l2h264enc ! h264parse ! matroskamux ! filesink` (`4.7M` MKV, `EOS`).
+  - GNOME `Snapshot` (`48.0.1`, `org.gnome.Snapshot`) opened via `OpenPipeWireRemote`, rendered live viewfinder on `DSI-1` (verified via `grim`), and captured a `1920x1080` JPEG (`531,551` B, `software=org.gnome.Snapshot`).
+
+
 
 
 
