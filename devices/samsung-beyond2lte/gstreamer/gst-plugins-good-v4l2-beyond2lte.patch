@@ -1,0 +1,161 @@
+--- a/sys/v4l2/gstv4l2bufferpool.c	2025-05-29 22:56:43.000000000 +0000
++++ b/sys/v4l2/gstv4l2bufferpool.c	2026-12-11 04:00:17.895620169 +0000
+@@ -1263,6 +1263,38 @@
+   }
+ }
+ 
++static void
++gst_v4l2_buffer_pool_resize_group_planes (GstV4l2BufferPool * pool,
++    GstV4l2MemoryGroup * group)
++{
++  GstV4l2Object *obj = pool->obj;
++  const GstVideoInfo *info = &obj->info.vinfo;
++  const GstVideoFormatInfo *finfo = info->finfo;
++  gint i;
++
++  if (GST_VIDEO_INFO_FORMAT (&pool->caps_info.vinfo) ==
++      GST_VIDEO_FORMAT_ENCODED)
++    return;
++
++  /* Ensure our offset matches the expected plane size, or image size if
++   * there is only one memory */
++  if (group->n_mem == 1) {
++    gsize size = info->size + info->offset[0];
++
++    if (size <= group->mem[0]->maxsize)
++      gst_memory_resize (group->mem[0], 0, size);
++    return;
++  }
++
++  if (GST_VIDEO_FORMAT_INFO_IS_TILED (finfo))
++    return;
++
++  for (i = 0; i < group->n_mem; i++) {
++    if (obj->plane_size[i] > 0 && obj->plane_size[i] <= group->mem[i]->maxsize)
++      gst_memory_resize (group->mem[i], 0, obj->plane_size[i]);
++  }
++}
++
+ static GstFlowReturn
+ gst_v4l2_buffer_pool_dqbuf (GstV4l2BufferPool * pool, GstBuffer ** buffer,
+     gboolean * outstanding, gboolean wait)
+@@ -1273,7 +1305,6 @@
+   GstV4l2Object *obj = pool->obj;
+   GstClockTime timestamp;
+   GstV4l2MemoryGroup *group;
+-  const GstVideoInfo *info = &obj->info.vinfo;
+   gint i;
+   gint old_buffer_state;
+ 
+@@ -1343,33 +1374,18 @@
+   timestamp = GST_TIMEVAL_TO_TIME (group->buffer.timestamp);
+ 
+   for (i = 0; i < group->n_mem; i++) {
+-    const GstVideoFormatInfo *finfo = info->finfo;
+-
+     GST_LOG_OBJECT (pool,
+         "dequeued buffer %p seq:%d (ix=%d), mem %p used %d, plane=%d, flags %08x, ts %"
+         GST_TIME_FORMAT ", pool-queued=%d, buffer=%p, previous-state=%i",
+         outbuf, group->buffer.sequence, group->buffer.index, group->mem[i],
+         group->planes[i].bytesused, i, group->buffer.flags,
+         GST_TIME_ARGS (timestamp), pool->num_queued, outbuf, old_buffer_state);
+-
+-    if (GST_VIDEO_INFO_FORMAT (&pool->caps_info.vinfo) ==
+-        GST_VIDEO_FORMAT_ENCODED)
+-      break;
+-
+-    if (obj->type == V4L2_BUF_TYPE_VIDEO_CAPTURE ||
+-        obj->type == V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE) {
+-      /* Ensure our offset matches the expected plane size, or image size if
+-       * there is only one memory */
+-      if (group->n_mem == 1) {
+-        gst_memory_resize (group->mem[0], 0, info->size + info->offset[0]);
+-        break;
+-      }
+-
+-      if (!GST_VIDEO_FORMAT_INFO_IS_TILED (finfo))
+-        gst_memory_resize (group->mem[i], 0, obj->plane_size[i]);
+-    }
+   }
+ 
++  if (obj->type == V4L2_BUF_TYPE_VIDEO_CAPTURE ||
++      obj->type == V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE)
++    gst_v4l2_buffer_pool_resize_group_planes (pool, group);
++
+   /* Ignore timestamp and field for OUTPUT device */
+   if (V4L2_TYPE_IS_OUTPUT (obj->type))
+     goto done;
+@@ -1547,9 +1563,40 @@
+         case GST_V4L2_IO_DMABUF:
+         case GST_V4L2_IO_USERPTR:
+         case GST_V4L2_IO_DMABUF_IMPORT:
+-          /* get a free unqueued buffer */
+-          ret = pclass->acquire_buffer (bpool, buffer, params);
++        {
++          GstBufferPoolAcquireParams dontwait = { 0 };
++
++          if (params)
++            dontwait = *params;
++          dontwait.flags |= GST_BUFFER_POOL_ACQUIRE_FLAG_DONTWAIT;
++
++          /* get a free unqueued buffer, draining completed OUTPUT buffers so we
++           * don't deadlock when all pool buffers are queued in the kernel */
++          ret = pclass->acquire_buffer (bpool, buffer, &dontwait);
++          while (ret == GST_FLOW_EOS &&
++              !(params && (params->flags & GST_BUFFER_POOL_ACQUIRE_FLAG_DONTWAIT))) {
++            GstBuffer *tmp = NULL;
++            gboolean outstanding = FALSE;
++            GstFlowReturn dqret;
++
++            if (g_atomic_int_get (&pool->num_queued) == 0) {
++              ret = pclass->acquire_buffer (bpool, buffer, params);
++              break;
++            }
++
++            dqret = gst_v4l2_buffer_pool_dqbuf (pool, &tmp, &outstanding, TRUE);
++            if (dqret != GST_FLOW_OK) {
++              ret = (dqret == GST_FLOW_FLUSHING) ? GST_FLOW_FLUSHING :
++                  pclass->acquire_buffer (bpool, buffer, params);
++              break;
++            }
++            if (!outstanding)
++              gst_v4l2_buffer_pool_complete_release_buffer (bpool, tmp, FALSE);
++
++            ret = pclass->acquire_buffer (bpool, buffer, &dontwait);
++          }
+           break;
++        }
+ 
+         default:
+           ret = GST_FLOW_ERROR;
+@@ -1568,6 +1615,8 @@
+   if (ret == GST_FLOW_OK) {
+     GstV4l2MemoryGroup *group;
+     if (gst_v4l2_is_buffer_valid (*buffer, &group, TRUE)) {
++      if (V4L2_TYPE_IS_OUTPUT (obj->type))
++        gst_v4l2_buffer_pool_resize_group_planes (pool, group);
+       GST_LOG_OBJECT (pool, "mark buffer %u outstanding", group->buffer.index);
+       g_atomic_int_or (&pool->buffer_state[group->buffer.index],
+           BUFFER_STATE_OUTSTANDING);
+--- a/sys/v4l2/gstv4l2videoenc.c	2025-05-29 22:56:43.000000000 +0000
++++ b/sys/v4l2/gstv4l2videoenc.c	2026-12-11 04:02:54.388372243 +0000
+@@ -121,6 +121,19 @@
+   if (!gst_v4l2_object_open_shared (self->v4l2capture, self->v4l2output))
+     goto failure;
+ 
++  /*
++   * GStreamer maps one output buffer per input frame number; request inline
++   * sequence headers joined with the first keyframe unless overridden via
++   * extra-controls.
++   */
++  if (!self->v4l2output->extra_controls ||
++      !gst_structure_has_field (self->v4l2output->extra_controls,
++          "sequence_header_mode")) {
++    gst_v4l2_set_attribute (self->v4l2output,
++        V4L2_CID_MPEG_VIDEO_HEADER_MODE,
++        V4L2_MPEG_VIDEO_HEADER_MODE_JOINED_WITH_1ST_FRAME);
++  }
++
+   self->probed_sinkcaps = gst_v4l2_object_probe_caps (self->v4l2output,
+       gst_v4l2_object_get_raw_caps ());
+ 
