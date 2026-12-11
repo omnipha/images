@@ -359,3 +359,11 @@ Verified live on `mb007` (`7.2.0-rc2-g8701d290901f`, `omnipha/linux-samsung-s10-
   - Tapping the `Torch` quick-setting tile in `deck` on `DSI-1` via `uinput` toggled `/sys/class/leds/white:torch/brightness` `0 -> 10 -> 0`.
   - Smoke-launched core installed GNOME apps on `DSI-1` (`gnome-clocks`, `gnome-calculator`, `gnome-weather`, `gnome-contacts`, `gnome-maps`, `gnome-calendar`, `nautilus`, `loupe`): all launched cleanly and remained running (`0` crashes).
 
+## 31. Carrier APN Database (`mobile-broadband-provider-info`), MMS (`mmsd-tng`) & `libnss-myhostname` (`2026-12-11`)
+
+- **Installed Missing Phone/System Recommendations (`--no-install-recommends`)**:
+  - `mobile-broadband-provider-info` (`20250613-2`): provides `/usr/share/mobile-broadband-provider-info/serviceproviders.xml` (`361,325` B) for `gnome-control-center` (`wwan` panel), `NetworkManager`, and `chatty` carrier APN/MMS lookup.
+  - `mmsd-tng` (`2.6.3-1`, plus `libcares2` `1.34.9-1~deb13u1`): enables `mmsd-tng.service` in the `debian` systemd user session (`org.ofono.mms` on D-Bus) for `chatty` MMS support alongside `ModemManager`.
+  - `libnss-myhostname` (`257.13-1~deb13u1`): configures `hosts: files myhostname dns` in `/etc/nsswitch.conf` so local hostname `mb007` resolves consistently via NSS.
+- **Measured live on `mb007` (`7.3.8-00388-g76cb3ec3fd29`, `@DEFAULT_AUDIO_SINK@` kept `Volume: 0.59 [MUTED]`)**:
+  - `mmsd-tng.service` started cleanly (`active (running)`, `MMSD-TNG version 2.6.3`, `org.ofono.mms` responding on `org.freedesktop.DBus.Peer.Ping`), `getent hosts mb007` resolved, `gnome-control-center` panels (`wifi`, `bluetooth`, `wwan`, `power`, `display`, `sound`) stayed alive with `0` warnings, `gio mime` confirmed `tel` -> `org.gnome.Calls.desktop`, `sms` -> `sm.puri.Chatty.desktop`, `geo` -> `org.gnome.Maps.desktop`, `http`/`https` -> `org.gnome.Epiphany.desktop`, `application/pdf` -> `org.gnome.Evince.desktop`, and `systemctl --failed` / `systemctl --user --failed` both reported `0` failed units.
