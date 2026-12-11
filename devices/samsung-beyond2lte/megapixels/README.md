@@ -14,12 +14,21 @@ See [megapixels-beyond2lte.patch](megapixels-beyond2lte.patch) for the exact dif
 3. `meson.build` & `src/dcp.c`:
    - Set `SYSCONFDIR` with a leading `/` (`join_paths('/', get_option('sysconfdir'))`) so `/etc/megapixels/config/%s,%s.dcp` is searched cleanly.
    - Fix `find_calibration_by_model()` (upstream checked `%s.conf` in `XDG_CONFIG_HOME` and incremented `const char *fmt++` instead of indexing `paths[i]`, which walked to `"/"`, matched `access("/", F_OK)`, and left `forward_matrix_1` zeroed, disabling GLES2 viewfinder AWB in `gles2_debayer_set_shading()` and writing zero `ForwardMatrix1` into DNGs). Also add lowercase sensor-name lookup and guard `tone_curve_length == 0` in `parse_calibration_file()`.
+4. `src/state.h`, `src/process_pipeline.h`, `src/io_pipeline.c`, `src/process_pipeline.c`, & `src/main.c` (`ak7374` VCM contrast autofocus & UI focus state):
+   - Propagate `.exposure.min`, `.focus.min`, and `.can_af_trigger` through `mp_state_io`, `mp_state_proc`, and `mp_state_main`; keep `state_io` values synchronized when `process_pipeline` updates `V4L2_CID_FOCUS_ABSOLUTE`/`EXPOSURE`/`GAIN`/`DIGITAL_GAIN`; reset `manual_req` on camera switches (`run_camera_switch_action()`) and avoid clobbering `init_controls()` values during `camera_changed`.
+   - Fix `start_focus()` (previously wrote boolean `1` to `V4L2_CID_FOCUS_ABSOLUTE`, moving `ak7374` to `0`/`1`, and blocked `V4L2_CID_AUTO_FOCUS_START`), `update_controls()` (checked `!state_io.gain.manual_req` for `V4L2_CID_FOCUS_AUTO` and let `main.c`'s uninitialized `focus.value_req = 0` slam the VCM to `0` on every auto frame), and `open_focus_controls()` (use `state.focus.min` instead of `0`).
+   - Replace the broken contrast AF in `src/process_pipeline.c` (unsigned subtraction `(y - last_y)^2` wrapped to garbage, hardcoded range `200..1023` exceeded `ak7374`'s `0..511`) with signed 2D central-ROI gradient sharpness, dark-luma guard (`avg_luma < 8.0` parks at `af_default_pos`), coarse-to-fine sweep over `[focus.min .. focus.max]` (`coarse_step = range / 16`, `fine_step = coarse_step / 4`), `mp_process_pipeline_focus()` tap-to-focus (`has_auto_focus_start`), and throttled continuous re-lock checks.
+
+## Calibration profiles (`.dcp`)
+
+[gen-dcp.py](gen-dcp.py) generates neutral colorimetric baseline DNG Camera Profile files (`samsung,beyond2lte,{rear,front,wide,tele}.dcp`) using CIE Illuminant A (`17`) / D65 (`21`) `ColorMatrix1`/`2`, D50 `ForwardMatrix1`/`2`, and an sRGB-like `ProfileToneCurve` (`[0.0, 0.0, 0.25, 0.54, 1.0, 1.0]`). Note: per-sensor ColorChecker target calibration remains open.
 
 ## Install
 
 ```sh
 sudo install -d -m 0755 /etc/megapixels/config
 sudo install -m 0644 samsung,beyond2lte.conf /etc/megapixels/config/samsung,beyond2lte.conf
+sudo python3 gen-dcp.py --output-dir /etc/megapixels/config
 sudo install -m 0644 ../udev/90-beyond2lte-camera-flash.rules /etc/udev/rules.d/
 sudo udevadm control --reload
 sudo udevadm trigger --subsystem-match=leds --action=change
