@@ -342,3 +342,20 @@ Verified live on `mb007` (`7.2.0-rc2-g8701d290901f`, `omnipha/linux-samsung-s10-
   - `MuteMic(false)` -> `(true,)`, `MicState = 1`, `@DEFAULT_AUDIO_SOURCE@` `Volume: 1.00`, and `pw-record` (`67584` frames) captured live ambient audio (`ch0_minmax=(-50,-32) rms0=41.75`, `ch1_minmax=(-15,2) rms1=5.29`).
   - `SelectMode(1)` -> `MuteMic(true)` -> `SelectMode(0)` automatically unmuted the microphone (`MicState = 1`), `EnableSpeaker(true/false)` returned `(true,)`, and external `wpctl set-mute @DEFAULT_AUDIO_SOURCE@ 1` synced `MicState = 0`.
 
+## 30. `showtime` Video Player, `upower`/`wireplumber` Ordering, `90-alsa-restore.rules` Fix & App/Torch Checks (`2026-12-11`)
+
+- **Video Player (`showtime` `48.1-1`) & MIME Defaults ([kiosk-session/mimeapps.list](kiosk-session/mimeapps.list))**:
+  - Installed Debian `showtime` (`48.1-1`, `--no-install-recommends`, adding `gir1.2-gst-plugins-bad-1.0` `1.26.2-3+deb13u3`) and added `video/mp4`, `video/webm`, `video/x-matroska`, `video/ogg`, and `video/quicktime` -> `org.gnome.Showtime.desktop` to `/etc/xdg/mimeapps.list` (`gio mime` verified all `5` video MIME types resolve to `org.gnome.Showtime.desktop` while `image/jpeg` remains `org.gnome.Loupe.desktop`).
+  - Verified live on `DSI-1` (`7.3.8-00388-g76cb3ec3fd29`, `@DEFAULT_AUDIO_SINK@` kept `Volume: 0.59 [MUTED]`):
+    - `showtime` rendered a `640x480` H.264 `.mkv` (`videotestsrc ! v4l2h264enc ! matroskamux`) via `gtk4paintablesink` (`grim` verified), and software-decoded playback (`GST_PLUGIN_FEATURE_RANK=v4l2h264dec:NONE,v4l2vp8dec:NONE`) ran cleanly with `0` GStreamer/Panfrost errors.
+    - Note (hardware decode codecs parked pending `#355` 7.3 promotion): with default ranks, `showtime` invoking `v4l2h264dec` into `gtk4paintablesink` hit a `panfrost 18500000.gpu` `AS1` `TRANSLATION_FAULT_3` / `BO has no sgt` (`debian-s10-gpu-probe` passed `6.202 ms` immediately afterward), and `v4l2vp8dec` on `.webm` hit `s5p_mfc_handle_error:481: Interrupt Error: 00000022`.
+- **`upower.service` + `greetd` Ordering ([systemd/10-wait-dbus.conf](systemd/10-wait-dbus.conf))**:
+  - Enabled `upower.service` (`systemctl enable upower.service`) and added `upower.service` to `After=` and `Wants=` in `/etc/systemd/system/greetd.service.d/10-wait-dbus.conf` so `org.freedesktop.UPower` is active before `greetd` starts the `debian` user session.
+  - Verified after `systemctl restart greetd`: `wireplumber` started with `0` `Failed to get percentage from UPower: org.freedesktop.DBus.Error.NameHasNoOwner` warnings, `0` failed system/user units, and `@DEFAULT_AUDIO_SINK@` `Volume: 0.59 [MUTED]`.
+- **`systemd-udevd` `90-alsa-restore.rules` Override ([udev/90-alsa-restore.rules](udev/90-alsa-restore.rules))**:
+  - Installed `/etc/udev/rules.d/90-alsa-restore.rules` overriding Debian `alsa-utils` `1.2.14-1`'s `/usr/lib/udev/rules.d/90-alsa-restore.rules` (which had `GOTO="alsa_restore_std"` with duplicate `LABEL="alsa_restore_go"` instead of `LABEL="alsa_restore_std"`).
+  - Verified `udevadm test /devices/platform/soc@0/18c00000.audio-probe/sound/card0/controlC0`: overrides `/usr/lib/udev/rules.d/90-alsa-restore.rules` with `0` `has no matching label` errors.
+- **`deck` Torch Tile & Core App Launch Checks (`mb007`)**:
+  - Tapping the `Torch` quick-setting tile in `deck` on `DSI-1` via `uinput` toggled `/sys/class/leds/white:torch/brightness` `0 -> 10 -> 0`.
+  - Smoke-launched core installed GNOME apps on `DSI-1` (`gnome-clocks`, `gnome-calculator`, `gnome-weather`, `gnome-contacts`, `gnome-maps`, `gnome-calendar`, `nautilus`, `loupe`): all launched cleanly and remained running (`0` crashes).
+
