@@ -27,3 +27,13 @@ megapixels-configlint /etc/megapixels/config/samsung,beyond2lte.conf
 ```
 
 `Rear`, `Wide`, and `Tele` configure `FlashPath: "/sys/class/leds/s2mpb02:strobe";`, which requires `CONFIG_LEDS_CLASS_FLASH=y` and `devm_led_classdev_flash_register()` in `s10-s2mpb02` plus `90-beyond2lte-camera-flash.rules` so users in the `video` group can write `flash_strobe`.
+
+## `libmegapixels` lens & media-node fix (`/usr/local/lib/aarch64-linux-gnu/libmegapixels.so.1`)
+
+Debian `trixie` packages `libmegapixels1` (`0.2.1-1`), whose `find_media_node()` in `src/parse.c` mutates `camera->lens_path` before checking whether the candidate `/dev/media*` node contains the requested `SensorDriver` (leaking `Front`'s `ak7374` `/dev/v4l-subdev7` onto fixed-focus `Wide` `s5k3p9`), and ignores `MEDIA_LNK_FL_ANCILLARY_LINK` when multiple `MEDIA_ENT_F_LENS` entities share `/dev/media2` (giving `Tele` `s5k3m3` `Front`'s `/dev/v4l-subdev7` instead of `ak7374 14-000f` `/dev/v4l-subdev9`).
+
+See [libmegapixels-beyond2lte.patch](libmegapixels-beyond2lte.patch) applied on top of upstream `megapixels-org/libmegapixels` (`1f86f248a835bd1cf92752a1a7cac471d65a403e`, GPL-3.0+), installed to `/usr/local/lib/aarch64-linux-gnu/libmegapixels.so.1` (`--libdir=lib/aarch64-linux-gnu`):
+- `Rear` (`s5k2l4`): `/dev/v4l-subdev2` (`ak7374 14-000c`)
+- `Front` (`s5k3j1`): `/dev/v4l-subdev7` (`ak7374 15-000c`)
+- `Wide` (`s5k3p9`): no lens (`NULL`)
+- `Tele` (`s5k3m3`): `/dev/v4l-subdev9` (`ak7374 14-000f`)
