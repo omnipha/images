@@ -285,5 +285,28 @@ Verified live on `mb007` (`7.2.0-rc2-g8701d290901f`, `omnipha/linux-samsung-s10-
   - Full 4-camera switch (`Rear` -> `Front` -> `Wide` -> `Tele` -> `Rear`) loaded `/etc/megapixels/config/samsung,beyond2lte,{rear,front,wide,tele}.dcp` with zero `No calibration` warnings; captured `4032x3024` `10`-bit DNG (`Color Matrix 1`/`2`, `Forward Matrix 1`/`2`) and processed `17M` JPEG via `postprocess.sh` (`dcraw_emu` + `convert` + `exiftool`).
   - Post-test health: `systemctl is-system-running` `running`, `0` failed system or user units, `@DEFAULT_AUDIO_SINK@` `Volume: 0.59 [MUTED]`.
 
+## 25. `s5p-mfc` Hardware Video Encode/Decode & GStreamer `v4l2deviceprovider` (`7.2.0-rc2-gfa6dfc041760`) (`2026-12-11`)
+
+- **Kernel & Userspace Fixes (`omnipha/linux-samsung-s10-exynos9820#349` `5c6bea654`, `omnipha/images#62` `73bdb8e`, `omnipha/images#63` `03f4d84`)**:
+  - Promoted `7.2.0-rc2-gfa6dfc041760` to `/boot/loader/entries/debian-s10.conf` (`s5p-mfc` deferred `V4L2_BUF_FLAG_LAST` delivery when `dst_queue` is empty during EOS, `depmod` permissions before `chmod` in `s10-install-kernel.sh`, and `extra/s10-cp-boot.ko*` glob in `s10-cp-bringup.service`).
+  - Patched Debian `gst-plugins-good` (`1.26.2-1+deb13u2`, [gstreamer/gst-plugins-good-v4l2-beyond2lte.patch](gstreamer/gst-plugins-good-v4l2-beyond2lte.patch)) and diverted `/usr/lib/aarch64-linux-gnu/gstreamer-1.0/libgstvideo4linux2.so` to `/usr/local/lib/aarch64-linux-gnu/gstreamer-1.0/libgstvideo4linux2.so`.
+- **Measured live on `mb007` (`7.2.0-rc2-gfa6dfc041760`)**:
+  - `s10-mfc-test /dev/video2 /dev/video3`: `7/7` passed (`128x128` H.264/HEVC, `1920x1080` H.264/HEVC, `3840x2160` H.264/HEVC enc+dec, plus `[H264 320x240 eos-empty-dst] V4L2_BUF_FLAG_LAST OK`).
+  - `gst-launch-1.0` (`uid 1000` `debian`) hardware pipelines reached `EOS` cleanly: `320x240` `NV12` `v4l2h264enc ! h264parse ! v4l2h264dec ! videoconvert ! fakesink`, `1920x1080` `NV12` & `I420` `v4l2h264enc ! h264parse ! matroskamux ! fakesink`, `1280x720` `NV12` `v4l2h265enc ! h265parse ! fakesink`, and `640x480` `NV12` `v4l2vp8enc` / `v4l2mpeg4enc ! fakesink`.
+  - User journal `GST_IS_ELEMENT` assertions from `chatty`: `0`.
+  - `s10-cp-bringup.service` `active (exited)`, `mmcli -L` registered `/org/freedesktop/ModemManager1/Modem/0 [Samsung] SM-G975F`, `s10-smfc-test /dev/video6` `SMFC_TEST_PASS`, `Mali-G76 (Panfrost)` `9.364 ms`, `megapixels-getframe -c 0 -m 0 -n 1` `[BA10]`, `s10-bt-health` `healthy` (`exit_code=0`).
+
+## 26. `S10`/`S10Mic` Audio Routing, ALSA UCM2, PipeWire ACP & `callaudiod` (`2026-12-11`)
+
+- **Packages & Configuration (`--no-install-recommends`)**:
+  - Installed `alsa-utils` (`1.2.14-1`), `alsa-ucm-conf` (`1.2.14-1`), and `callaudiod` (`0.1.10-1+b2`).
+  - Added [beyond2lte-audio-route](audio/beyond2lte-audio-route) (`/usr/local/sbin/beyond2lte-audio-route`) + [beyond2lte-audio-route.service](audio/beyond2lte-audio-route.service) (enabled) to initialize `S10` (`Bottom`/`Receiver ASP TX1/TX2 Source = Zero`, `PCM Source = ASP`, `Analog PCM = 20`, `vol_factor = 8388608`) and `S10Mic` (`IN3L`/`IN4L Digital = -6dB`, `AIF1TX1 Input 1 = IN3L`, `AIF1TX2 Input 1 = IN4L`, eliminating silent all-zero captures).
+  - Added ALSA UCM2 profile for `S10Mic` ([alsa-ucm2/Samsung/s10-mic/](audio/alsa-ucm2/Samsung/s10-mic/s10-mic.conf), symlinked under `/usr/share/alsa/ucm2/conf.d/s10-mic/s10-mic.conf`) exposing `HiFi` / `Voice Call` `[In] Mic` (`Built-in Audio Internal Microphones`).
+  - Added PipeWire ACP profile-set for `S10` ([mb007-s10.conf](audio/alsa-card-profile/profile-sets/mb007-s10.conf), [mb007-s10-speaker.conf](audio/alsa-card-profile/paths/mb007-s10-speaker.conf), [mb007-s10-earpiece.conf](audio/alsa-card-profile/paths/mb007-s10-earpiece.conf), and [51-beyond2lte-audio.conf](audio/wireplumber/51-beyond2lte-audio.conf) with `api.alsa.use-ucm = false`) exposing a single `S10` sink with `mb007-s10-speaker` (`type = speaker`, stereo `Receiver`=`front-left` / `Bottom`=`front-right`) and `mb007-s10-earpiece` (`type = earpiece`, `Bottom` muted, `Receiver`=`all`) ports.
+- **Measured live on `mb007` (`7.2.0-rc2-gfa6dfc041760`, silent verification with `@DEFAULT_AUDIO_SINK@` kept `[MUTED]`)**:
+  - Baseline `pw-record` before configuration recorded `138240` frames of silence (`ch0_minmax=(0,0) rms0=0.00`, `ch1_minmax=(0,0) rms1=0.00`). After configuring `S10Mic` UCM2 + `beyond2lte-audio-route.service` (`-6.00 dB`), `pw-record` recorded `138240` frames of live ambient audio (`ch0_minmax=(-53,73) rms0=38.20`, `ch1_minmax=(-33,100) rms1=34.69`).
+  - `calls-daemon.service` (`gnome-calls 48.2`) D-Bus-activated `callaudiod` (`org.mobian_project.CallAudio`), and `SelectMode(1)` -> `EnableSpeaker(true)` -> `EnableSpeaker(false)` -> `SelectMode(0)` switched `S10` ports (`mb007-s10-speaker` <-> `mb007-s10-earpiece`) and `Bottom Digital PCM` (`722 [-11.88dB]` <-> `0 [-99999.99dB]`) while `Receiver Digital PCM` stayed active and `@DEFAULT_AUDIO_SINK@` remained `Volume: 0.59 [MUTED]`.
+  - Limitations: speaker playback output was not tested (kept `[MUTED]`), and `callaudiod` `MuteMic` returns `false` because `S10` and `S10Mic` are separate ALSA cards (`S10` has no capture source on the same card).
+
 
 
