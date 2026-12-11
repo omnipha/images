@@ -265,4 +265,12 @@ Verified live on `mb007` (`7.2.0-rc2-g8701d290901f`, `omnipha/linux-samsung-s10-
   - `bbd_stats`: `rx_frames=10558`, `rx_bad_crc=0`, `rx_bad_escape=0`, `rx_overflow=0`, `rx_bad_len=0`, `sensor_writes_dropped=0`, `reliable_writes_dropped=0`; all `6` SSP IIO sensors (`in_mount_matrix` `1, 0, 0; 0, -1, 0; 0, 0, -1`) readable.
   - Companion checks: `Mali-G76 (Panfrost)` PASS (`15.612 ms`), `exynos-smfc` (`/dev/video2`) `SMFC_TEST_PASS`, Rear `s5k2l4` `2016x1512 [BA10]`, `ModemManager` `ttyCP0`, `wlp1s0:wifi:connected`, `PowerSaveMode 3->0` + `sm.puri.OSK0 SetVisible`, `@DEFAULT_AUDIO_SINK@` `Volume: 0.59 [MUTED]`, `0` failed system/user units. Note: outdoor 3D GNSS fix (`>= 4` SVs) remains unmeasured indoors.
 
+## 23. `rudder` Animation Tick Callback Lifecycle Fix (`2026-12-11`)
+
+- **Fixed in `omnipha/rudder#25` (`8dd3346` on `main`)**:
+  - Tracked `gtk_widget_add_tick_callback()` in `self->animation.tick_id` in `src/pos-input-surface.c` so rapid `pos_input_surface_set_visible()` transitions replace rather than leak concurrent `animate_cb` callbacks, cleared `tick_id` on timeout/hide/destroy, widened `POS_INPUT_SURFACE_ANIMATION_TIMEOUT_MS` from `400` to `600`, and added a mid-animation toggle regression check in `tests/test-input-surface.c`.
+- **Measured live on `mb007` (`7.2.0-rc2-g0e73f67ea9a6`)**:
+  - `DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent xvfb-run -a meson test --no-suite screenshots --num-processes 1 -C _build`: `76/76 OK` (`test-input-surface OK 0.87 s`).
+  - Installed `/usr/local/bin/rudder`, restarted `greetd`, and ran `3` `PowerSaveMode 3 -> 0` + rapid mid-animation `SetVisible` (`0.12 s` / `0.7 s`) cycles: `journalctl --user -u rudder` logged `0` `Animation did not finish in time` warnings, `0` failed user units, `@DEFAULT_AUDIO_SINK@` `Volume: 0.59 [MUTED]`.
+
 
