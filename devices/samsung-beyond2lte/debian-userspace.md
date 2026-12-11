@@ -252,3 +252,17 @@ Verified live on `mb007` (`7.2.0-rc2-g8701d290901f`, `omnipha/linux-samsung-s10-
   - **Fix & Regression Suite**: Added `phosh_idle_manager_reset_timers()` on active `TRUE -> FALSE` transitions in `src/screen-saver-manager.c`, guarded NULL `ext_idle_notifier_v1` in `src/idle-manager.c`, fixed `PROP_ACTIVE` `get_property()`, and added `/phosh/screen-saver-manager/idle-timers-reset-on-unblank` (`test-screen-saver-manager.c`). `DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent xvfb-run -a meson test --no-suite screenshots --num-processes 1 -C _build` passed `67/67 OK` (`screen-saver-manager OK 6.20s`, `0` fail, `0` skipped).
   - **Measured live on `mb007` (`7.2.0-rc2-ge95de81b26aa`)**: Installed `/usr/local/libexec/deck` (`0.59.0-1omnipha9`) and restarted `greetd`; exercised `PowerSaveMode 3 -> 0` at `4088.95 s` (`00:46:31 UTC`); at `+300 s` (`4388.95 s` / `00:51:31 UTC`), `IdleSinceHintMonotonic=4388953479`, `Presence.status` transitioned to `3`, `ScreenSaver.GetActive` transitioned to `true`, `DSI-1 dpms` went `Off`, and `s10-panel/bl_power` went `4`; subsequent `PowerSaveMode i 0` restored `DSI-1 dpms` `On` / `bl_power` `0` / `Presence.status` `0` with `@DEFAULT_AUDIO_SINK@` `Volume: 0.59 [MUTED]` and `0` failed user units.
 
+## 22. BCM47752 Full-Duplex SPI RX Drain & GNSS RILD Disable (`7.2.0-rc2-g0e73f67ea9a6`) (`2026-12-11`)
+
+- **Kernel & Userspace Fixes (`omnipha/linux-samsung-s10-exynos9820#346`, `6feabd221` on `main`, Refs `#8`)**:
+  - Updated `drivers/iio/common/ssp_sensors/ssp_bcm477x_core.c` (`bcm477x_ssi_tx_chunk_locked()` + `bcm477x_rx_deliver()`) to drain MISO RX bytes shifted during full-duplex `BCM477X_SSI_CMD_TX` transfers (bounded by `BCM477X_SSI_MAX_PAYLOAD` and `kfifo_avail` with overrun logging).
+  - Set `RILEnabled="false"` in `tools/s10-gnss/s10-gnss-gpsd.sh` (`gps.xml`) and gated `first_rx_at` in `tools/s10-gnss/s10-gnss-geoclue.py` on `is_standard_nmea()` so Broadcom status/`$PGLOR` frames do not prematurely arm `min_session_s`.
+  - Promoted `7.2.0-rc2-g0e73f67ea9a6` to `/boot/loader/entries/debian-s10.conf` (preserving `7.2.0-rc2-ge95de81b26aa` as `debian-s10-prev-e95de81b2.conf`, removing `debian-s10-gnss-test.conf`, and keeping `safemode.conf` and `/boot/ubootefi.var` untouched).
+- **Measured live on `mb007` (`7.2.0-rc2-g0e73f67ea9a6`)**:
+  - `make -C tools/s10-gnss check`: `30/30` unit tests passed (`13 + 11 + 6`).
+  - `/run/gps-share.sock`: streamed `10` NMEA sentences (`$GPGGA`, `$GPGSA`, `$GNGSA`, `$QZGSA`, `$BDGSA`, `$GAGSA`) in `3.01 s`, and `10` NMEA sentences in `1.51 s` after `systemctl restart s10-gnss-gpsd`.
+  - `3` consecutive `org.freedesktop.GeoClue2.Client` `Start()`/`Stop()` cycles (`4.0 s`, `2.0 s`, `6.0 s` holds) completed cleanly with `s10-gnss-gpsd` and `s10-gnss-geoclue` staying `active (running)` (`Result=success`, `NRestarts=0`).
+  - `bbd_stats`: `rx_frames=10558`, `rx_bad_crc=0`, `rx_bad_escape=0`, `rx_overflow=0`, `rx_bad_len=0`, `sensor_writes_dropped=0`, `reliable_writes_dropped=0`; all `6` SSP IIO sensors (`in_mount_matrix` `1, 0, 0; 0, -1, 0; 0, 0, -1`) readable.
+  - Companion checks: `Mali-G76 (Panfrost)` PASS (`15.612 ms`), `exynos-smfc` (`/dev/video2`) `SMFC_TEST_PASS`, Rear `s5k2l4` `2016x1512 [BA10]`, `ModemManager` `ttyCP0`, `wlp1s0:wifi:connected`, `PowerSaveMode 3->0` + `sm.puri.OSK0 SetVisible`, `@DEFAULT_AUDIO_SINK@` `Volume: 0.59 [MUTED]`, `0` failed system/user units. Note: outdoor 3D GNSS fix (`>= 4` SVs) remains unmeasured indoors.
+
+
