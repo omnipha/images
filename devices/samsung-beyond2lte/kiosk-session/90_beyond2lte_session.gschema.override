@@ -6,6 +6,7 @@ picture-uri='file:///usr/share/backgrounds/gnome/blobs-l.svg'
 picture-uri-dark='file:///usr/share/backgrounds/gnome/blobs-d.svg'
 
 [org.gnome.desktop.interface]
+clock-show-date=false
 show-battery-percentage=true
 
 [org.gnome.desktop.screensaver]
