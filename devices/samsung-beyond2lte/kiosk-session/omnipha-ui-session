@@ -67,31 +67,10 @@ if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
             GDK_DISABLE \
             2>/dev/null || true
     fi
-    gsettings set org.gnome.desktop.a11y.applications screen-keyboard-enabled true 2>/dev/null || true
-    gsettings set mobi.phosh.shell enable-suspend false 2>/dev/null || true
-    gsettings set mobi.phosh.shell favorites "['org.gnome.Calls.desktop', 'sm.puri.Chatty.desktop', 'me.gapixels.Megapixels.desktop', 'org.gnome.Console.desktop', 'org.gnome.Settings.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.Epiphany.desktop']" 2>/dev/null || true
-    gsettings set mobi.phosh.phoc auto-maximize true 2>/dev/null || true
-    gsettings set mobi.phosh.phoc scale-to-fit false 2>/dev/null || true
-    gsettings set org.gnome.desktop.sound event-sounds false 2>/dev/null || true
-    gsettings set org.gnome.desktop.sound input-feedback-sounds false 2>/dev/null || true
-    gsettings set org.sigxcpu.feedbackd profile 'quiet' 2>/dev/null || true
-    gsettings set org.sigxcpu.feedbackd prefer-flash false 2>/dev/null || true
-    gsettings set org.gnome.desktop.interface show-battery-percentage true 2>/dev/null || true
-    if [ -r /usr/share/backgrounds/gnome/adwaita-l.jpg ]; then
-        gsettings set org.gnome.desktop.background picture-uri 'file:///usr/share/backgrounds/gnome/adwaita-l.jpg' 2>/dev/null || true
-    fi
-    if [ -r /usr/share/backgrounds/gnome/adwaita-d.jpg ]; then
-        gsettings set org.gnome.desktop.background picture-uri-dark 'file:///usr/share/backgrounds/gnome/adwaita-d.jpg' 2>/dev/null || true
-        gsettings set org.gnome.desktop.screensaver picture-uri 'file:///usr/share/backgrounds/gnome/adwaita-d.jpg' 2>/dev/null || true
-    fi
-    gsettings set org.gnome.settings-daemon.plugins.power ambient-enabled false 2>/dev/null || true
-    gsettings set org.gnome.settings-daemon.plugins.power power-button-action 'nothing' 2>/dev/null || true
-    gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type 'nothing' 2>/dev/null || true
-    gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-battery-type 'nothing' 2>/dev/null || true
-    gsettings set org.gnome.settings-daemon.plugins.power idle-dim true 2>/dev/null || true
     # Keep lock-enabled=false and require-unlock=false while debian password is locked,
     # allowing DPMS idle blanking and swipe-to-unlock on manual lock.
-    gsettings set org.gnome.desktop.session idle-delay 300 2>/dev/null || true
+    # Session defaults (auto-brightness, wallpapers, favorites, power policy, sound,
+    # and feedbackd) live in GSchema overrides so user changes persist across logins.
     gsettings set org.gnome.desktop.screensaver lock-enabled false 2>/dev/null || true
     gsettings set mobi.phosh.shell.lockscreen require-unlock false 2>/dev/null || true
     # Ensure input-sources user values exist so gsd-keyboard 48 does not call
@@ -132,7 +111,7 @@ if command -v gnome-session >/dev/null 2>&1 && [ -r /usr/local/share/gnome-sessi
     if command -v systemctl >/dev/null 2>&1; then
         systemctl --user reset-failed 2>/dev/null || true
     fi
-    exec "$KEEL_BIN" -v -S --no-xwayland -C "$KEEL_INI" -E "gnome-session --session=deck" > /tmp/keel.log 2>&1
+    exec "$KEEL_BIN" -v -S -C "$KEEL_INI" -E "gnome-session --session=deck" > /tmp/keel.log 2>&1
 fi
 
 KEEL_PID=""
@@ -146,7 +125,7 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM HUP
 
-"$KEEL_BIN" -v -S --no-xwayland -C "$KEEL_INI" > /tmp/keel.log 2>&1 &
+"$KEEL_BIN" -v -S -C "$KEEL_INI" > /tmp/keel.log 2>&1 &
 KEEL_PID=$!
 
 i=0
