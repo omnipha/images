@@ -12,6 +12,8 @@ Debian `trixie` packages `libcamera` `0.4.0-7` (`LGPL-2.1-or-later`). The upstre
    - Adds `unitCellSize` and `sensorDelays` (`{ 2, 2, 2, 2 }`) for `s5k2l4`, `s5k3j1`, `s5k3m3`, `s5k3p9`, and `s5k4ha`.
 4. **`s5k-simple-ipa.yaml`**:
    - Baseline SoftISP IPA tuning file (`BlackLevel`, `Awb`, `Lut`, `Agc`, matching `uncalibrated.yaml`) installed as `s5k2l4.yaml`, `s5k3j1.yaml`, `s5k3m3.yaml`, `s5k3p9.yaml`, and `s5k4ha.yaml` under `/usr/local/share/libcamera/ipa/simple/` so `IPAProxy` does not emit `Configuration file '<sensor>.yaml' not found` warnings.
+5. **`52-beyond2lte-camera.conf`**:
+   - WirePlumber `monitor.libcamera.rules` drop-in installed to `/etc/wireplumber/wireplumber.conf.d/52-beyond2lte-camera.conf` so all five sensors carry distinct descriptions (`Rear Camera (Main)`, `Rear Camera (Ultrawide)`, `Rear Camera (Telephoto)`, `Front Camera`, `Front Camera (Secondary)`) and `s5k2l4` (`Rear Camera (Main)`) is selected as the default PipeWire camera (`priority.session = 900`).
 
 ## Apply, Build & Install
 
