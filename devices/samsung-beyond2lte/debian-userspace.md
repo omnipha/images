@@ -379,3 +379,13 @@ Verified live on `mb007` (`7.2.0-rc2-g8701d290901f`, `omnipha/linux-samsung-s10-
   - Non-seat `user` (`uid 10000`, group `video`, no seat ACL on `/dev/udmabuf`): `/usr/local/bin/cam -l` listed all `5` cameras and `/usr/local/bin/cam -c 1 -s width=1280,height=720 -C3` captured `3` frames (`30.10 fps` at frame 3) with `0` `DmaBufAllocator` errors and `0` `IPAProxy` warnings.
   - `nftables` NAT/masquerade (`CONFIG_NF_TABLES_NETDEV=y`, `CONFIG_NFT_MASQ=y`, `CONFIG_NFT_REDIR=y`, `CONFIG_NFT_NAT=y`, `CONFIG_NFT_COMPAT=y`): `sudo nft -c` accepted `type nat hook postrouting` + `masquerade`, and `NetworkManager` `ipv4.method=shared` activated cleanly on a temporary `veth` pair (`table ip nm-shared-veth-nm-a` with `nat_postrouting` `masquerade` and `filter_forward`, `0` `firewall: nft` errors; note non-fatal `modprobe nf_nat_sip` error 256).
   - System health: `systemctl is-system-running == running`, `0` failed system or `debian` user units, `dmesg -l err,crit,alert,emerg` empty, `journalctl -b -p err` empty.
+
+## 33. GTK4 `GDK_DISABLE=offload` Session Setting & `Snapshot` Subsurface Fix (`2026-12-12`)
+
+- **Symptom**: On Debian `trixie` (`libgtk-4-1` `4.18.6+ds-2`) under `keel` (`wlroots`), `org.gnome.Snapshot` (`48.0.1`) emitted `Gdk-CRITICAL **: gdk_subsurface_attach: assertion 'sibling != subsurface' failed` on every viewfinder frame.
+- **Fix ([kiosk-session/omnipha-ui-session](kiosk-session/omnipha-ui-session))**:
+  - Exported `GDK_DISABLE=offload` and propagated `GDK_DISABLE` via `dbus-update-activation-environment --systemd` in `/usr/local/libexec/omnipha-ui-session` so GTK 4.18 `GtkGraphicsOffload` widgets composite through the Panfrost GLES path without calling `gdk_subsurface_attach`.
+- **Measured live on `mb007` (`7.3.8-g1c218e6a44d9`, `@DEFAULT_AUDIO_SINK@` kept `Volume: 0.59 [MUTED]`)**:
+  - After installing `/usr/local/libexec/omnipha-ui-session` and restarting `greetd`: `systemctl --user show-environment` reports `GDK_DISABLE=offload`, `DSI-1` `1440x3040@60` (`Scale: 3.000000`), `PowerSaveMode` `3 -> 0` and `sm.puri.OSK0 SetVisible` succeeded, `mmsd-tng.service`/`deck.service`/`rudder.service`/`calls-daemon.service` active (`0` failed system or user units), `@DEFAULT_AUDIO_SINK@` `Volume: 0.59 [MUTED]`.
+  - Launching `snapshot` in the live `debian` session environment produced `0` `gdk_subsurface_attach` `Gdk-CRITICAL` messages; `loupe`, `nautilus`, and `gnome-clocks` launched cleanly without crashes.
+  - Also verified `keel` (`23/24` + `1/1` `server` OK), `deck` (`68/68` OK), `rudder` (`76/76` OK), `s10-gnss` (`30/30` OK), `s10-modem` (`52/52` OK), and `beyond2lte-wifi-watchdog` (`14/14` OK).

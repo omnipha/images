@@ -10,6 +10,8 @@ export XDG_DATA_DIRS="/usr/local/share:/usr/share${XDG_DATA_DIRS:+:$XDG_DATA_DIR
 export QT_QPA_PLATFORM=wayland
 export QT_QUICK_CONTROLS_MOBILE=true
 export MOZ_ENABLE_WAYLAND=1
+# Avoid GTK 4.18 GtkGraphicsOffload subsurface criticals (e.g. Snapshot) under keel.
+export GDK_DISABLE=offload
 
 RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 export XDG_RUNTIME_DIR="$RUNTIME_DIR"
@@ -62,6 +64,7 @@ if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
             WLR_BACKENDS XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP \
             XDG_SESSION_TYPE GDMSESSION XDG_DATA_DIRS \
             QT_QPA_PLATFORM QT_QUICK_CONTROLS_MOBILE MOZ_ENABLE_WAYLAND \
+            GDK_DISABLE \
             2>/dev/null || true
     fi
     gsettings set org.gnome.desktop.a11y.applications screen-keyboard-enabled true 2>/dev/null || true
