@@ -411,3 +411,16 @@ Verified live on `mb007` (`7.2.0-rc2-g8701d290901f`, `omnipha/linux-samsung-s10-
   - Installed `systemd-zram-generator` (`1.2.1-2`, `--no-install-recommends`) and installed `/etc/systemd/zram-generator.conf` (`[zram0]`, `zram-size = min(ram / 2, 4096)`, `compression-algorithm = zstd`, `swap-priority = 100`).
 - **Measured live on `mb007` (`7.3.8-g3c7ceafd1ee7`)**:
   - `/proc/swaps`: `/dev/zram0 partition 4194300 0 100`; `zramctl`: `/dev/zram0 zstd 4G [SWAP]`; `free -h`: `Swap: 4.0Gi`; `systemctl is-system-running == running` (`0` failed system/user units).
+
+## 36. `avahi-daemon` / `libnss-mdns` & `mmsd-tng` Single-User Guard (`2026-12-12`)
+
+- **Symptom**:
+  - `geoclue.service` logged `Failed to connect to avahi service: Daemon not running` on startup and client location queries, and `.local` mDNS hostname resolution was unavailable.
+  - Installing `mmsd-tng` enabled `/etc/systemd/user/default.target.wants/mmsd-tng.service` globally with `ConditionUser=!@system`, starting a duplicate `mmsdtng` daemon under the lingering headless `user` (`uid 10000`) account alongside the active `debian` (`uid 1000`) seat session.
+- **Fix ([10-beyond2lte-mmsd-user.conf](systemd/10-beyond2lte-mmsd-user.conf))**:
+  - Installed `avahi-daemon` (`0.8-16`) and `libnss-mdns` (`0.15.1-4+b1`) with `--no-install-recommends` (`/etc/nsswitch.conf`: `hosts: files myhostname mdns4_minimal [NOTFOUND=return] dns`).
+  - Installed `/etc/systemd/user/mmsd-tng.service.d/10-beyond2lte-user.conf` (`[Unit]`, `ConditionUser=!user`), matching the headless `user` (`uid 10000`) exclusion already used for PipeWire/WirePlumber.
+- **Measured live on `mb007` (`7.3.8-g3c7ceafd1ee7`, `@DEFAULT_AUDIO_SINK@` kept `Volume: 0.59 [MUTED]`)**:
+  - `avahi-daemon.service`: `active (running)` (`[mb007.local]`); `getent hosts mb007.local` resolved `mb007.local`.
+  - Restarted `geoclue.service` and ran `Geoclue.Simple` (`org.gnome.Maps`, `EXACT`): returned location (`desc=WiFi`, `acc=48.0`) with `0` `Failed to connect to avahi service` log lines and `s10-gnss-geoclue` cycling `CORE_ON` -> `CORE_OFF`.
+  - `user` (`uid 10000`) `mmsd-tng.service`: `inactive (dead)` (`ConditionUser=!user was not met`); `debian` (`uid 1000`) `mmsd-tng.service`: `active (running)` with `org.ofono.mms` responding on `Peer.Ping`; `systemctl is-system-running == running` (`0` failed system or `debian` user units).
