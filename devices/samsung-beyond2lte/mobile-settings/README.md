@@ -14,6 +14,8 @@ Debian `trixie`'s packaged `phosh-mobile-settings` (`0.46.0-1`) depends on distr
 2. `src/ms-osk-panel.c`: recognize `/rudder` and `/rudder (deleted)` alongside `/phosh-osk-stevia` when inspecting the active `sm.puri.OSK0` PID, and use `mobi.phosh.shell` (`osk-unfold-delay`).
 3. `src/ms-debug-info.c`, `ms-plugin-list-box.c`, `ms-sensor-panel.c`, `ms-topbar-panel.c`, `ms-features-panel.c`, `ms-feedback-panel.c`, `ms-overview-panel.c`, `ms-lockscreen-panel.c`, `tests/test-tweaks-backend-gsettings.c`: migrate `sm.puri.phosh*` schemas/enums to `mobi.phosh.shell*` (`deck 0.59.0`) and invoke `deck-session --version`.
 4. `src/ms-lang-panel.c`: check async `G_IO_ERROR_CANCELLED` / failure before `MS_LANG_PANEL(data)` type-check casts in `on_set_locale_ready()`, `on_localed_proxy_ready()`, and `on_acquire_set_locale_perm_ready()`, fixing the `--list` teardown `SIGSEGV` when `MsWindow` is destroyed before `localed` replies.
+5. `src/ui/ms-window.ui`: bind the content `AdwNavigationPage:title` via `stack_child_to_tile` so `libadwaita` does not emit missing-title warnings on launch.
+6. `src/ms-alerts-panel.c`: check `g_dbus_proxy_get_name_owner()` before reading initial `CbsSupported` and treat `G_DBUS_ERROR_SERVICE_UNKNOWN` / `G_DBUS_ERROR_NAME_HAS_NO_OWNER` from `lcb_cbd_get_messages_finish()` as `g_debug` when `org.freedesktop.cbd` (`daemon=false`, and MM `1.24.*` blacklisted upstream) is not running.
 
 ## Build & Install
 
