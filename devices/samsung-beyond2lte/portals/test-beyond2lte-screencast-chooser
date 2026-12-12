@@ -1,0 +1,49 @@
+#!/usr/bin/env python3
+"""Unit and GUI tests for beyond2lte-screencast-chooser."""
+
+from __future__ import annotations
+
+import importlib.machinery
+import importlib.util
+from pathlib import Path
+import unittest
+
+CHOOSER_PATH = Path(__file__).resolve().parent / "beyond2lte-screencast-chooser"
+
+
+def load_chooser():
+    loader = importlib.machinery.SourceFileLoader("screencast_chooser", str(CHOOSER_PATH))
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    assert spec is not None
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+chooser = load_chooser()
+
+
+class TestScreencastChooser(unittest.TestCase):
+    def test_parse_outputs_deduplicates_and_strips(self) -> None:
+        self.assertEqual(chooser.parse_outputs(""), [])
+        self.assertEqual(chooser.parse_outputs("\n  \n"), [])
+        self.assertEqual(
+            chooser.parse_outputs("DSI-1\nHDMI-A-1\nDSI-1\n\n"),
+            ["DSI-1", "HDMI-A-1"],
+        )
+
+    def test_format_output_label(self) -> None:
+        self.assertEqual(chooser.format_output_label("DSI-1"), "Built-in Display (DSI-1)")
+        self.assertEqual(chooser.format_output_label("HDMI-A-1"), "External Display (HDMI-A-1)")
+
+    def test_choose_output_empty(self) -> None:
+        self.assertIsNone(chooser.choose_output([]))
+
+    def test_choose_output_share_and_cancel(self) -> None:
+        self.assertEqual(chooser.choose_output(["DSI-1"], auto_action="share"), "DSI-1")
+        self.assertEqual(chooser.choose_output(["DSI-1", "HDMI-A-1"], auto_action="share"), "DSI-1")
+        self.assertIsNone(chooser.choose_output(["DSI-1"], auto_action="cancel"))
+
+
+if __name__ == "__main__":
+    unittest.main()
