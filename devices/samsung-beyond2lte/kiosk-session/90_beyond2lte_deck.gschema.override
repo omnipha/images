@@ -1,3 +1,3 @@
 [mobi.phosh.shell.plugins:Phosh]
 quick-settings=['dark-mode-quick-setting', 'screenshot-quick-setting', 'caffeine-quick-setting', 'wifi-hotspot-quick-setting', 'location-quick-setting', 'mobile-data-quick-setting', 'night-light-quick-setting']
-lock-screen=['media-players']
+lock-screen=['media-players', 'upcoming-events']
