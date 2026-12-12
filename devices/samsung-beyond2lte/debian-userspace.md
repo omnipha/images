@@ -403,3 +403,11 @@ Verified live on `mb007` (`7.2.0-rc2-g8701d290901f`, `omnipha/linux-samsung-s10-
   - Non-seat `user` (`uid 10000`) `cam -l` (5 sensors) + `cam -c 1 -s width=1280,height=720 -C3` (`30.16 fps`) passed via `/dev/dma_heap/system` (`crw-rw---- root video`).
   - `wpctl status` lists all 5 named cameras with `* Rear Camera (Main)` default; `pipewiresrc num-buffers=5 ! video/x-raw,width=1280,height=720 ! fakesink` passed on default and all 5 named camera nodes; `systemd-run --user /usr/bin/snapshot` launched cleanly with `0` `gdk_subsurface_attach` criticals and lit `deck`'s `camera-status-icon`.
   - `KEY_POWER` short-press blank (`Enabled: no`, `ScreenSaver=true`) and wake (`Enabled: yes`, `ScreenSaver=false`), `KEY_VOLUMEDOWN` non-wake under `PowerSaveMode=3`, `PowerSaveMode` `3 -> 0`, `sm.puri.OSK0 SetVisible`, `GeoClue2` `Start`/`Stop`, `s10-haptic-check.sh`, `s10-bt-health` (`healthy`), `megapixels-getframe` (`2016x1512 BA10`), `systemctl is-system-running == running` (`0` failed system/user units), and `@DEFAULT_AUDIO_SINK@` `Volume: 0.59 [MUTED]` all verified.
+
+## 35. `zram0` Compressed Swap (`systemd-zram-generator`) (`2026-12-12`)
+
+- **Symptom**: During `-j6` LLVM kernel builds, `console-ramoops-0` logged a memory-pressure dump (`22 MB` free, `0` swap) because `CONFIG_ZRAM=y` + `CONFIG_ZRAM_DEF_COMP="zstd"` were compiled in without a userspace swap generator.
+- **Fix ([zram-generator.conf](systemd/zram-generator.conf))**:
+  - Installed `systemd-zram-generator` (`1.2.1-2`, `--no-install-recommends`) and installed `/etc/systemd/zram-generator.conf` (`[zram0]`, `zram-size = min(ram / 2, 4096)`, `compression-algorithm = zstd`, `swap-priority = 100`).
+- **Measured live on `mb007` (`7.3.8-g3c7ceafd1ee7`)**:
+  - `/proc/swaps`: `/dev/zram0 partition 4194300 0 100`; `zramctl`: `/dev/zram0 zstd 4G [SWAP]`; `free -h`: `Swap: 4.0Gi`; `systemctl is-system-running == running` (`0` failed system/user units).
