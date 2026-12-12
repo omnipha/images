@@ -35,6 +35,13 @@ DEFAULT_NMCLI = "nmcli"
 DEFAULT_PING = "ping"
 DEFAULT_PING_TARGET = "1.1.1.1"
 DEFAULT_IFACE = "wlp1s0"
+DEFAULT_JOURNAL_MATCHES = (
+    "_TRANSPORT=kernel",
+    "+",
+    "_SYSTEMD_UNIT=wpa_supplicant.service",
+    "+",
+    "_SYSTEMD_UNIT=NetworkManager.service",
+)
 
 DEFAULT_THRESHOLD = 3
 DEFAULT_WINDOW_SEC = 180.0
@@ -581,7 +588,7 @@ def watch_journal(
     )
     while not _STOP:
         proc = subprocess.Popen(
-            [journalctl_bin, "-f", "-n", "0", "-o", "cat", "--no-pager"],
+            [journalctl_bin, "-f", "-n", "0", "-o", "cat", "--no-pager", *DEFAULT_JOURNAL_MATCHES],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
         )

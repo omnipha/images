@@ -307,9 +307,11 @@ class TestReloadAndCLI(unittest.TestCase):
         modprobe_log = self.root / "modprobe.log"
         nmcli_log = self.root / "nmcli.log"
 
+        jctl_args_log = self.root / "jctl_args.log"
         fake_jctl = mock_bin / "journalctl"
         fake_jctl.write_text(
             "#!/bin/sh\n"
+            f"printf '%s\\n' \"$*\" > {jctl_args_log}\n"
             "printf 'ieee80211 phy0: brcmf_escan_timeout: timer expired\\n'\n"
             "sleep 0.05\n"
             "printf 'ieee80211 phy0: brcmf_escan_timeout: timer expired\\n'\n"
@@ -369,6 +371,10 @@ class TestReloadAndCLI(unittest.TestCase):
                 proc.wait()
 
         self.assertTrue(modprobe_log.exists(), f"stdout={out} stderr={err}")
+        self.assertEqual(
+            jctl_args_log.read_text(encoding="utf-8").strip(),
+            "-f -n 0 -o cat --no-pager _TRANSPORT=kernel + _SYSTEMD_UNIT=wpa_supplicant.service + _SYSTEMD_UNIT=NetworkManager.service",
+        )
         self.assertEqual(modprobe_log.read_text(encoding="utf-8").splitlines(), ["-r brcmfmac_wcc brcmfmac", "brcmfmac"])
         self.assertEqual(nmcli_log.read_text(encoding="utf-8").splitlines(), ["radio wifi off", "radio wifi on"])
 
