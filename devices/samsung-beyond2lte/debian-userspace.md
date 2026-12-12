@@ -503,3 +503,13 @@ Verified live on `mb007` (`7.2.0-rc2-g8701d290901f`, `omnipha/linux-samsung-s10-
   - Verified user-session `wireplumber` logs `spa.bluez5: BlueZ system service is not available` 1 s before system `bluetooth.service` (`After=s10-bt-setup.service`) finishes starting, then dynamically registers all `19` A2DP endpoints (`ldac`, `aptx_hd`, `aptx`, `opus_g`, `sbc`, `aptx_ll_*`, `faststream*`, `opus_05*`) and exposes `bluez_midi.server` in `pw-dump`.
 - **`gnome-calls`, `chatty`, `mmsd-tng` & `callaudiod` on `7.3.8-g51025994ac06`**:
   - Verified `calls-daemon.service` (`gnome-calls 48.2-1`, providers `dummy`/`mm`/`ofono`/`sip`), `chatty` (`0.8.7-2`, linked to `libmm-glib`, `libpurple`, `libebook-1.2`), `mmsd-tng` (`2.6.3-1`, `org.ofono.mms` `GetServices`), and `callaudiod` (`0.1.10-1+b2`, `AudioMode=0`, `SpeakerState=0`, `MicState=1`) activate cleanly via D-Bus with `0` failed units, `@DEFAULT_AUDIO_SINK@` kept `Volume: 0.59 [MUTED]`, and `dmesg -l err,crit,alert,emerg` / `journalctl -b -p err` empty.
+
+## 43. Userspace Apps, `xdg-desktop-portal` Backends & `#229`/`#354` Check on `7.3.8-g51025994ac06` (`2026-12-12`)
+
+- **`xdg-desktop-portal` backends (`1.20.3+ds-1`)**:
+  - Verified `xdg-desktop-portal`, `xdg-desktop-portal-gtk` (`1.15.3-1`), `xdg-desktop-portal-wlr` (`0.7.1-2`), and `gnome-keyring.portal` (`org.freedesktop.secrets`): `Settings.ReadAll` (`color-scheme=1`), `Location` (`v1`), `FileChooser` (`v4`), `ScreenCast` (`v5`), `OpenURI` (`v5`), and `Screenshot.Screenshot` (returns `(0, {'uri': 'file:///tmp/out.png'})` when `DSI-1` is awake) all work cleanly.
+  - Checked Debian `phosh-mobile-settings` (`0.46.0-1`): skipped intentionally because it depends on distro `phoc`, `phosh`, and `xdg-desktop-portal-phosh` rather than `/usr/local` `keel`/`deck`.
+- **Remaining desktop/phone apps & multimedia (`7.3.8-g51025994ac06`, `@DEFAULT_AUDIO_SINK@` kept `Volume: 0.59 [MUTED]`)**:
+  - Verified clean activation of `gnome-calculator`, `gnome-calendar`, `gnome-clocks`, `gnome-contacts`, `gnome-system-monitor`, `gnome-text-editor`, `kgx`, `loupe`, `nautilus`, `epiphany` (`https://example.com`, clean `quit` with `0` `Web process crashed`), `evince`, `gnome-weather`, and `gnome-maps`, plus `s10-smfc-test` (`SMFC_TEST_PASS`), `timedatectl` (`NTP service: active`, synchronized), and `fc-match` (`sans`/`serif`/`monospace`/`emoji`).
+- **Kernel monitoring (`#229`, `#354`)**:
+  - Commented `7.3.8-g51025994ac06` early-watchdog timings on `#229` (`s3c2410-wdt` `0.143108 s` before `simpledrm` `0.192988 s` / `exynos9820-decon` `0.222332 s`, `systemd[1]` `/dev/watchdog0` `72.057334 s`, `healthy_boots_total=70`, `0` new `ramoops`) and confirmed `#354` stays open (`mb013` physical `beyond1lte` hardware blocker).
