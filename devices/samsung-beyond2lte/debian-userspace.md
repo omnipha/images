@@ -436,3 +436,21 @@ Verified live on `mb007` (`7.2.0-rc2-g8701d290901f`, `omnipha/linux-samsung-s10-
   - Fixed `PhoshScreenshotManager` (`src/screenshot-manager.c`) so `zwlr_screencopy_frame_v1.failed` (e.g. during `PowerSaveMode=3` display blanking) and `wl_buffer` allocation errors clear `self->frames` cleanly via `screenshot_done(self, FALSE)`, guarded `self->frames` in `phosh_screenshot_manager_take_screenshot()`, and returned cleanly on non-intersecting `ScreenshotArea` coordinates instead of wedging all subsequent screenshots until `deck` restart.
   - Installed `slurp` (`1.5.0-1+b1`, `--no-install-recommends`) for `deck` `screenshot-quick-setting` area captures.
   - Verified live on `mb007`: `org.gnome.Shell.Screenshot.Screenshot` and internal `<Shift>Print` fail cleanly under `PowerSaveMode=3` (`Failed to copy output 'DSI-1'`), immediately recover on `PowerSaveMode=0` (`5.9M` D-Bus PNG and `2.4M` internal PNG), `ScreenshotArea` out-of-bounds returns `(false, '')` followed by `432K` area capture, `slurp` binds cleanly to `keel`, `0` failed system/user units, and `@DEFAULT_AUDIO_SINK@` `Volume: 0.59 [MUTED]`.
+
+## 38. UPower `IgnoreLid`, `sx9330` `SYSTEMD_WANTS` Cleanup, `usb0.nmconnection` Removal & `deck` `recently-used.xbel` Fix (`2026-12-12`)
+
+- **Symptom**:
+  - `upower -d` reported `lid-is-present: yes` on `mb007` because `gpio-hall-effect-sensor` (`/dev/input/event4`) exposes `SW_LID` for magnetic flip covers and `/etc/UPower/UPower.conf` had `IgnoreLid=false`.
+  - [81-beyond2lte-sx9330.rules](udev/81-beyond2lte-sx9330.rules) cleared `IIO_SENSOR_PROXY_TYPE=""` after `80-iio-sensor-proxy.rules`, leaving `SYSTEMD_WANTS=iio-sensor-proxy.service` and `TAG=systemd` on `iio:device2` (`sx9330`).
+  - `/etc/NetworkManager/system-connections/usb0.nmconnection` lingered in `nmcli con show` even though `usb0` (`DEVTYPE=gadget`) is `NM_UNMANAGED=1` via `85-nm-unmanaged.rules`, gets `172.16.42.1/16` in initramfs, and runs DHCP via `dnsmasq-usb0.service`.
+  - `deck` `PhoshScreenshotManager::update_recent_files()` checked `G_IO_ERROR_NOT_FOUND` instead of `G_FILE_ERROR_NOENT` (and omitted `g_clear_error()`), logging `Failed to open bookarks .../recently-used.xbel: No such file or directory` on every internal `<Shift>Print` screenshot when `recently-used.xbel` did not exist yet.
+- **Fixes**:
+  - Added [UPower.conf](upower/UPower.conf) (`IgnoreLid=true`) installed to `/etc/UPower/UPower.conf`.
+  - Updated [81-beyond2lte-sx9330.rules](udev/81-beyond2lte-sx9330.rules) to also clear `ENV{SYSTEMD_WANTS}=""` and `TAG-="systemd"` on `sx9330` (`iio:device2`).
+  - Removed unused `/etc/NetworkManager/system-connections/usb0.nmconnection` and reloaded NetworkManager.
+  - Fixed `PhoshScreenshotManager::update_recent_files()` in `omnipha/deck#35` (`3d3613c`, installed to `/usr/local/libexec/deck`), matching `G_FILE_ERROR_NOENT` with `g_clear_error()`, ensuring `g_get_user_data_dir()` exists, and fixing the warning messages (`66/68` unit+integration Meson tests passed including `screenshot-manager` `1/1`).
+- **Measured live on `mb007` (`7.3.8-g709a3e1ee503`)**:
+  - `upower -d`: `lid-is-present: no`, `lid-is-closed: no`, `max170xx_battery` `fully-charged`, `98%`.
+  - `systemctl show iio-sensor-proxy.service -p WantedBy`: lists only `iio:device9`, `iio:device13`, and `iio:device14` (`iio:device2` removed); `net.hadess.SensorProxy` properties intact (`HasAccelerometer=true`, `HasAmbientLight=true`, `HasProximity=true`).
+  - `nmcli con show`: `MINDSTORMS`, `lo`, `Phosh Hotspot` (`usb0` removed); `ip addr show usb0` retains `172.16.42.1/16` (`dnsmasq-usb0.service` active); `ping -c 2 1.1.1.1` `0%` packet loss.
+  - Restarted `greetd`, woke `DSI-1` (`PowerSaveMode=0`), and triggered internal `<Shift>Print`: `/home/debian/.local/share/recently-used.xbel` (`734` B) created with the screenshot bookmark and `0` `Failed to open` warnings in `deck.service`; `sm.puri.OSK0 SetVisible` `true -> false` OK, `systemctl is-system-running == running` (`0` failed system/user units), and `@DEFAULT_AUDIO_SINK@` `Volume: 0.59 [MUTED]`.
