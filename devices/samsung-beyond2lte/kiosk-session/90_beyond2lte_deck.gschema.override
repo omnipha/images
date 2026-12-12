@@ -1,3 +1,7 @@
+[mobi.phosh.shell]
+enable-suspend=false
+favorites=['org.gnome.Calls.desktop', 'sm.puri.Chatty.desktop', 'me.gapixels.Megapixels.desktop', 'org.gnome.Console.desktop', 'org.gnome.Settings.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.Epiphany.desktop']
+
 [mobi.phosh.shell.plugins:Phosh]
 quick-settings=['dark-mode-quick-setting', 'screenshot-quick-setting', 'caffeine-quick-setting', 'wifi-hotspot-quick-setting', 'location-quick-setting', 'mobile-data-quick-setting', 'night-light-quick-setting']
 lock-screen=['media-players', 'upcoming-events']
