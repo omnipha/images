@@ -389,3 +389,17 @@ Verified live on `mb007` (`7.2.0-rc2-g8701d290901f`, `omnipha/linux-samsung-s10-
   - After installing `/usr/local/libexec/omnipha-ui-session` and restarting `greetd`: `systemctl --user show-environment` reports `GDK_DISABLE=offload`, `DSI-1` `1440x3040@60` (`Scale: 3.000000`), `PowerSaveMode` `3 -> 0` and `sm.puri.OSK0 SetVisible` succeeded, `mmsd-tng.service`/`deck.service`/`rudder.service`/`calls-daemon.service` active (`0` failed system or user units), `@DEFAULT_AUDIO_SINK@` `Volume: 0.59 [MUTED]`.
   - Launching `snapshot` in the live `debian` session environment produced `0` `gdk_subsurface_attach` `Gdk-CRITICAL` messages; `loupe`, `nautilus`, and `gnome-clocks` launched cleanly without crashes.
   - Also verified `keel` (`23/24` + `1/1` `server` OK), `deck` (`68/68` OK), `rudder` (`76/76` OK), `s10-gnss` (`30/30` OK), `s10-modem` (`52/52` OK), and `beyond2lte-wifi-watchdog` (`14/14` OK).
+
+## 34. WirePlumber Camera Naming, `gmobile` `hwdb`, `bluez-obexd` & `7.3.8-g3c7ceafd1ee7` Verification (`2026-12-12`)
+
+- **WirePlumber Camera Descriptions & Default Selection ([52-beyond2lte-camera.conf](libcamera/52-beyond2lte-camera.conf))**:
+  - Installed `/etc/wireplumber/wireplumber.conf.d/52-beyond2lte-camera.conf` (`monitor.libcamera.rules`) giving all 5 S10+ cameras distinct descriptions (`Rear Camera (Main)`, `Rear Camera (Ultrawide)`, `Rear Camera (Telephoto)`, `Front Camera`, `Front Camera (Secondary)`) and setting `s5k2l4` (`Rear Camera (Main)`) as the default PipeWire `Video/Source` (`priority.session = 900`).
+- **`gmobile` `hwdb` Overrides ([61-beyond2lte-gmobile.hwdb](udev/61-beyond2lte-gmobile.hwdb))**:
+  - Installed `/etc/udev/hwdb.d/61-beyond2lte-gmobile.hwdb` and rebuilt `hwdb` (`systemd-hwdb update`), populating `GM_WAKEUP_KEY_114=0`, `GM_WAKEUP_KEY_115=0` on `gpio-keys` (`/dev/input/event3`, preventing volume-button wakeups) and `GM_TORCH_MIN_BRIGHTNESS=1` on `white:torch` via `/usr/lib/udev/rules.d/61-gmobile.rules`.
+- **Bluetooth OBEX (`bluez-obexd` `5.82-1.1`)**:
+  - Installed `bluez-obexd` (`--no-install-recommends`), enabling `obex.service` (`org.bluez.obex` responding cleanly on D-Bus `Peer.Ping`).
+- **Measured live on `mb007` (`7.3.8-g3c7ceafd1ee7`, `@DEFAULT_AUDIO_SINK@` kept `Volume: 0.59 [MUTED]`)**:
+  - `NetworkManager` `ipv4.method=shared` on temporary `veth` pair: `table ip nm-shared-veth-nm-a` (`nat_postrouting` + `masquerade`) active with `0` `nf_nat_sip`, `modprobe`, or `firewall: nft` errors in `journalctl -u NetworkManager` (`modules.builtin` lists `kernel/net/netfilter/nf_nat_sip.ko`).
+  - Non-seat `user` (`uid 10000`) `cam -l` (5 sensors) + `cam -c 1 -s width=1280,height=720 -C3` (`30.16 fps`) passed via `/dev/dma_heap/system` (`crw-rw---- root video`).
+  - `wpctl status` lists all 5 named cameras with `* Rear Camera (Main)` default; `pipewiresrc num-buffers=5 ! video/x-raw,width=1280,height=720 ! fakesink` passed on default and all 5 named camera nodes; `systemd-run --user /usr/bin/snapshot` launched cleanly with `0` `gdk_subsurface_attach` criticals and lit `deck`'s `camera-status-icon`.
+  - `KEY_POWER` short-press blank (`Enabled: no`, `ScreenSaver=true`) and wake (`Enabled: yes`, `ScreenSaver=false`), `KEY_VOLUMEDOWN` non-wake under `PowerSaveMode=3`, `PowerSaveMode` `3 -> 0`, `sm.puri.OSK0 SetVisible`, `GeoClue2` `Start`/`Stop`, `s10-haptic-check.sh`, `s10-bt-health` (`healthy`), `megapixels-getframe` (`2016x1512 BA10`), `systemctl is-system-running == running` (`0` failed system/user units), and `@DEFAULT_AUDIO_SINK@` `Volume: 0.59 [MUTED]` all verified.
