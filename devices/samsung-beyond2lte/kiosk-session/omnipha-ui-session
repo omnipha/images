@@ -26,10 +26,15 @@ mask_xdg_autostart() {
     done
 }
 
-# Mask redundant XDG autostart entries when systemd user gnome-keyring-daemon is enabled,
+# Mask redundant XDG autostart entries when systemd user services already manage them,
 # avoiding duplicate daemon launches that exit immediately and fail transient systemd scopes.
-if command -v systemctl >/dev/null 2>&1 && systemctl --user is-enabled gnome-keyring-daemon.service >/dev/null 2>&1; then
-    mask_xdg_autostart gnome-keyring-pkcs11.desktop gnome-keyring-secrets.desktop gnome-keyring-ssh.desktop
+if command -v systemctl >/dev/null 2>&1; then
+    if systemctl --user is-enabled gnome-keyring-daemon.service >/dev/null 2>&1; then
+        mask_xdg_autostart gnome-keyring-pkcs11.desktop gnome-keyring-secrets.desktop gnome-keyring-ssh.desktop
+    fi
+    if systemctl --user cat at-spi-dbus-bus.service >/dev/null 2>&1; then
+        mask_xdg_autostart at-spi-dbus-bus.desktop
+    fi
 fi
 
 # Refresh XDG user dirs synchronously and mask short-lived autostart wrappers once configured,
@@ -38,7 +43,7 @@ if command -v xdg-user-dirs-update >/dev/null 2>&1; then
     xdg-user-dirs-update || true
 fi
 if [ -r "$CONFIG_HOME/user-dirs.dirs" ]; then
-    mask_xdg_autostart user-dirs-update-gtk.desktop xdg-user-dirs.desktop
+    mask_xdg_autostart user-dirs-update-gtk.desktop xdg-user-dirs.desktop xdg-user-dirs-kde.desktop
 fi
 
 # Mask USBGuard settings-daemon user service when usbguard is absent to avoid
