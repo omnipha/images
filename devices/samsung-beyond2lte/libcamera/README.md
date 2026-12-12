@@ -10,6 +10,8 @@ Debian `trixie` packages `libcamera` `0.4.0-7` (`LGPL-2.1-or-later`). The upstre
    - Adds `CameraSensorHelperS5kCis` (`blackLevel_ = 4096` for 10-bit black pedestal `64`, `AnalogueGainLinear{ 1, 0, 0, 32 }` matching `S5K_GAIN_MIN = 0x20` `1.0x` in `s5k-cis.c`) and registers all five `s5k-cis` sensors (`s5k2l4`, `s5k3j1`, `s5k3m3`, `s5k3p9`, `s5k4ha`).
 3. **`src/libcamera/sensor/camera_sensor_properties.cpp`**:
    - Adds `unitCellSize` and `sensorDelays` (`{ 2, 2, 2, 2 }`) for `s5k2l4`, `s5k3j1`, `s5k3m3`, `s5k3p9`, and `s5k4ha`.
+4. **`s5k-simple-ipa.yaml`**:
+   - Baseline SoftISP IPA tuning file (`BlackLevel`, `Awb`, `Lut`, `Agc`, matching `uncalibrated.yaml`) installed as `s5k2l4.yaml`, `s5k3j1.yaml`, `s5k3m3.yaml`, `s5k3p9.yaml`, and `s5k4ha.yaml` under `/usr/local/share/libcamera/ipa/simple/` so `IPAProxy` does not emit `Configuration file '<sensor>.yaml' not found` warnings.
 
 ## Apply, Build & Install
 
@@ -23,6 +25,9 @@ meson setup _build --prefix=/usr/local --libdir=lib/aarch64-linux-gnu \
   -Dpipelines=simple -Dipas=simple
 ninja -C _build -j6
 sudo ninja -C _build install
+for s in s5k2l4 s5k3j1 s5k3m3 s5k3p9 s5k4ha; do
+  sudo install -m 0644 s5k-simple-ipa.yaml "/usr/local/share/libcamera/ipa/simple/${s}.yaml"
+done
 sudo ldconfig
 sudo dpkg-divert --local --rename \
   --divert /usr/lib/aarch64-linux-gnu/gstreamer-1.0/libgstlibcamera.so.distrib \
