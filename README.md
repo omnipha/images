@@ -23,7 +23,7 @@ These are the sources for future mobile interface work. Existing device records 
 
 - `server` — headless: sshd (key-only), no lockscreen, no UI. Minimal attack surface.
 - `agent-host` — server + container runtime + Node/Python toolchains (Claude Code, Codex, OpenClaw, Hermes ready)
-- `console-ui` — server + console UI on the phone display. Target sources are deck, keel and rudder. Weston remains a separate fallback where a device record says so. Recorded Phosh results are upstream software, not this stack.
+- `console-ui` — server + console UI on the phone display. UI stack is deck, keel and rudder only (no upstream phosh, phoc, stevia, squeekboard). Weston remains a separate fallback where a device record says so. Recorded Phosh results are upstream software, not this stack.
 
 ## Releases and provenance
 
