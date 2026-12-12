@@ -6,11 +6,12 @@ Debian `trixie` packages `libmegapixels1` (`0.2.1-1`, `pkg-config` `1.1.0`), `li
 
 See [megapixels-beyond2lte.patch](megapixels-beyond2lte.patch) for the exact diff applied on top of `2.0.0-alpha2` (`46ada9c17f5475626d11fdab4818be5a3499b90b`):
 
-1. `src/camera.h`: set `MAX_VIDEO_BUFFERS` to `4` (down from `20`) so `vb2_dma_contig` allocations for full-res `4032x3024` / `4608x3456` frames fit within the `192 MiB` CMA pool.
-2. `src/io_pipeline.c`:
+1. `src/camera.h`: set `MAX_VIDEO_BUFFERS` to `4` (down from `20`) so `vb2_dma_contig` allocations for full-res `4032x3024` / `4608x3456` frames fit within the `192 MiB` CMA pool, and add `uint64_t stream_id` to `MPBuffer`.
+2. `src/camera.c`, `src/io_pipeline.h`, `src/io_pipeline.c`, & `src/process_pipeline.c`:
    - Initialize preview mode score to `-1e9f` and use floating-point area ratio so preview selects the lower-resolution `>=30 fps` mode (`2016x1512`) instead of falling back to full-resolution `4032x3024`.
    - Set `pipeline_changed = true` before `update_process_pipeline()` on both capture-mode entry and preview-mode return so `process_pipeline` updates its `mode` and `burst_length`.
-   - Release blank-frame buffers (`mp_io_pipeline_release_buffer(buffer.index)`) before returning from `on_frame()` during pipeline flush.
+   - Release blank-frame buffers (`mp_io_pipeline_release_buffer(buffer.index, buffer.stream_id)`) before returning from `on_frame()` during pipeline flush.
+   - Return `false` on `EAGAIN` in `mp_camera_capture_buffer()` so `on_capture()` does not dispatch uninitialized stack `MPBuffer` values, tag `MPBuffer.stream_id` with `stream_generation` across stream restarts (`capture()`, post-capture preview restore, camera switch) to drop stale `release_buffer()` callbacks that caused `VIDIOC_QBUF error 22`, quiesce `capture_source` and stop `mp_process_pipeline_stop()` before closing/unmapping `mpcamera` and freeing `io_pipeline` in `mp_io_pipeline_stop()` (fixing `SIGSEGV`/`SIGBUS` on quit), and guard NULL `stdout` in `post_process_finished()`.
 3. `meson.build` & `src/dcp.c`:
    - Set `SYSCONFDIR` with a leading `/` (`join_paths('/', get_option('sysconfdir'))`) so `/etc/megapixels/config/%s,%s.dcp` is searched cleanly.
    - Fix `find_calibration_by_model()` (upstream checked `%s.conf` in `XDG_CONFIG_HOME` and incremented `const char *fmt++` instead of indexing `paths[i]`, which walked to `"/"`, matched `access("/", F_OK)`, and left `forward_matrix_1` zeroed, disabling GLES2 viewfinder AWB in `gles2_debayer_set_shading()` and writing zero `ForwardMatrix1` into DNGs). Also add lowercase sensor-name lookup and guard `tone_curve_length == 0` in `parse_calibration_file()`.
