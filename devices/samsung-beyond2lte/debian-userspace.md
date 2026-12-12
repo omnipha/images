@@ -536,3 +536,14 @@ Verified live on `mb007` (`7.2.0-rc2-g8701d290901f`, `omnipha/linux-samsung-s10-
   - Installed `christgau/wsdd` `v0.9` (`e9325b5ce312423f9b83f7175949694097a161b2`) `src/wsdd.py` to `/usr/local/bin/wsdd`; verified `gio list network:///`, `gio list wsdd:///`, and `nautilus` run cleanly with `/usr/libexec/gvfsd-wsdd` spawning `/usr/local/bin/wsdd` and `0` `Failed to spawn` / `Automount failed` errors.
 - **Health & issue monitoring (`#354`, `#229`)**:
   - `7.3.8-g51025994ac06` (`main` `749bcfa4fa287`) remains `running` (`0` failed system or user units, `@DEFAULT_AUDIO_SINK@` `Volume: 0.59 [MUTED]`, `dmesg -l err,crit,alert,emerg` empty, `0` new `ramoops`); `#354` (`beyond1lte` `mb013` hardware blocker) and `#229` stay open for monitoring.
+
+## 46. `keel` / `gmobile` External Display Panel (`xx-cutouts`) & Empty `app_id` Fix (`2026-12-12`)
+
+- **`keel` + `gmobile` XDG `display-panels/` lookup (`omnipha/keel#23` -> `016ec4e` on `main`)**:
+  - Added `subprojects/packagefiles/gmobile/0001-device-info-Load-display-panel-from-XDG-data-dirs.patch` (referenced via `subprojects/gmobile.wrap`) so `gm_device_info_get_display_panel()` falls back to `$XDG_DATA_HOME` / `$XDG_DATA_DIRS` under `gmobile/display-panels/<compat>.json` when no built-in GResource panel matches.
+  - Enabled `keel`'s `output-cutouts` (`xx_cutouts_manager_v1`) and `/usr/local/bin/phosh-mobile-settings` to load `/usr/local/share/gmobile/display-panels/samsung,beyond2lte.json`; live `xx_cutouts_manager_v1` probe on `DSI-1` (`1440x3040@60`, `Scale: 3.000000`) received `cutout_box: x=390 y=0 w=73 h=13 type=0` (`configured=1`), and `phosh-mobile-settings --list` / live launch now run with `0` `No info for 'samsung,beyond2lte', please update info in gmobile` warnings.
+- **Guarded empty `app_id` in `keel` (`src/view.c`)**:
+  - Guarded `bind_scale_to_fit_setting()` with `!gm_str_is_null_or_empty (priv->app_id)` so XWayland/Wayland windows without a class/`app_id` (`""`) do not pass `/sm/puri/phoc/application//` to `g_settings_new_with_path()` or emit `GLib-GIO-CRITICAL` (`path_is_valid`, `G_IS_SETTINGS`) assertions in `/tmp/keel.log`.
+  - Covered both fixes in `keel` Meson tests (`/phoc/xdg-shell/toplevel/empty-app-id` and `/phoc/xx-cutouts/external-panel`, `24/24` passed under `xvfb-run`), verified X11 empty `WM_CLASS` (`X11_EMPTY_WMCLASS_OK`, `0` `GLib-GIO-CRITICAL`s in `/tmp/keel.log`), `wlr-randr --output DSI-1`, `sm.puri.OSK0 SetVisible`, `deck`/`rudder` active (`0` failed units), `@DEFAULT_AUDIO_SINK@` `Volume: 0.59 [MUTED]`, and `dmesg -l err,crit,alert,emerg` / `journalctl -b` (since install) empty.
+- **Health & diagnostics (`#354`, `#229`)**:
+  - Checked `avahi-daemon` `mb007-2` log (`192.168.178.97` external LAN host already answers `mb007.local` vs `192.168.178.152` on `wlp1s0`) and `console-ramoops-0` (`13:34` clean reboot shutdown, `0` new panics). `#354` (`beyond1lte` `mb013` hardware blocker) and `#229` remain open for monitoring.
