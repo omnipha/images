@@ -1,0 +1,4 @@
+# Shared Debian trixie packages for the console-ui profile
+# (deck + keel + rudder stack; fallback browser kept installed).
+chromium
+epiphany-browser

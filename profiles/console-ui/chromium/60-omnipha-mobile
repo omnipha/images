@@ -1,0 +1,22 @@
+# Mobile defaults for Debian's /usr/bin/chromium wrapper on the
+# deck/keel/rudder console-ui stack (POSIX sh, sourced by /usr/bin/chromium).
+#
+# Note: /usr/bin/chromium executes `$LIBDIR/$APPNAME $CHROMIUM_FLAGS "$@"`
+# unquoted, so flags placed here must not contain spaces. The mobile
+# User-Agent flag (which contains spaces) is supplied by
+# /usr/local/bin/omnipha-browser.
+
+if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+    export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --ozone-platform=wayland --enable-wayland-ime --wayland-text-input-version=3"
+fi
+
+# Touch-friendly top chrome and touch events (Phosh/Mobian/postmarketOS pattern).
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --top-chrome-touch-ui=enabled --touch-events=enabled"
+
+# Avoid blocking on an uninitialized GNOME Keyring modal under passwordless
+# greetd autologin sessions.
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --password-store=basic"
+
+# Cap renderer proliferation across lower-RAM mobile targets without forcing
+# --enable-low-end-device-mode (which degrades tile rasterization to 16-bit).
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --renderer-process-limit=3 --process-per-site"
