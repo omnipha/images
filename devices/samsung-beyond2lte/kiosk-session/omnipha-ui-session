@@ -113,7 +113,8 @@ rm -f "$RUNTIME_DIR/wayland-0" "$RUNTIME_DIR/wayland-0.lock" 2>/dev/null || true
 KEEL_BIN="/usr/local/bin/keel"
 [ -x "$KEEL_BIN" ] || KEEL_BIN="/usr/local/bin/phoc"
 
-KEEL_INI="/usr/local/share/deck/keel.ini"
+KEEL_INI="/etc/deck/keel.ini"
+[ -r "$KEEL_INI" ] || KEEL_INI="/usr/local/share/deck/keel.ini"
 [ -r "$KEEL_INI" ] || KEEL_INI="/usr/local/share/deck/phoc.ini"
 
 if command -v gnome-session >/dev/null 2>&1 && [ -r /usr/local/share/gnome-session/sessions/deck.session ]; then
