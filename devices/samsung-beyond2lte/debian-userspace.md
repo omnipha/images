@@ -848,3 +848,16 @@ Verified live on `mb007` (`7.2.0-rc2-g8701d290901f`, `omnipha/linux-samsung-s10-
   - Dock launch (`gio launch /usr/local/share/applications/chromium.desktop`): `chromium` (`PID 40493`, `--ozone-platform=wayland`) stayed up `6/6` checks across `60 s`, `curl -fsS http://127.0.0.1:9222/json/version` returned `Chrome/156.0.8078.149` CDP JSON, `0` `Segmentation fault`/`SIGSEGV` entries, `0` `prompting failed`/`gcr-prompter` lines in journal.
   - System health: `systemctl is-system-running == running`, `0` failed units (`system`, `user@1000`, `user@10000`), `@DEFAULT_AUDIO_SINK@` `Volume: 0.59 [MUTED]`, `dmesg -l err,crit,alert,emerg` empty.
 
+## 70. `gnome-keyring-daemon` Session Teardown Ordering & `/etc/deck/keel.ini` Precedence
+
+- **Root cause observed on `mb007` (`7.3.8-g645d36d44f5b`)**:
+  - `gnome-keyring-daemon.service` only carried `WantedBy=graphical-session-pre.target` with no `PartOf=graphical-session.target` or `After=dbus.service`. On `systemctl restart greetd`, `gnome-session-restart-dbus.service` stopped `dbus.service` underneath the still-running daemon, causing `GLib-GIO` assertion criticals (`g_dbus_interface_skeleton_get_connection`, `g_dbus_interface_skeleton_get_object_path`, `g_dbus_connection_emit_signal`) in `journalctl -b -p err` and `another secret service is running` / `Setenv` warnings across restarts.
+  - `deck`'s `meson install` installs its template `data/keel.ini` (with `[output:DSI-1]` commented out) to `/usr/local/share/deck/keel.ini`, overwriting the device `keel.ini` unless `omnipha-ui-session` prefers `/etc/deck/keel.ini` like `deck-session`.
+- **Changes**:
+  - Updated [systemd/10-beyond2lte-keyring-unlock.conf](systemd/10-beyond2lte-keyring-unlock.conf) with `[Unit]` `PartOf=graphical-session.target` and `After=dbus.service` (installed to `/etc/systemd/user/gnome-keyring-daemon.service.d/10-beyond2lte-keyring-unlock.conf` + `daemon-reload` on `user@1000` and `user@10000`).
+  - Updated [kiosk-session/omnipha-ui-session](kiosk-session/omnipha-ui-session) to prefer `/etc/deck/keel.ini` before `/usr/local/share/deck/keel.ini` (installed `kiosk-session/keel.ini` to `/etc/deck/keel.ini` and `/usr/local/share/deck/keel.ini`, and `omnipha-ui-session` to `/usr/local/libexec/omnipha-ui-session`).
+- **Measured on `mb007` (`7.3.8-g645d36d44f5b`)**:
+  - Synced and verified `deck` (`0598b9f`, PR `#54` installed to `/usr/local/`, `63/63 OK` under `xvfb-run`), `rudder` (`6f6f66b`, `76/76 OK` `--no-suite screenshots`), and `keel` (`6722e52`, `25/25 OK` under `xvfb-run`).
+  - `systemd-analyze --user verify gnome-keyring-daemon.service` clean; after `sudo systemctl restart greetd`, `gnome-keyring-daemon.service` stopped ahead of `dbus.service` and restarted cleanly with `0` `journalctl -p err` entries (`system` and `user@1000`), `org.freedesktop.secrets` `Locked=false`, `DSI-1` `1440x3040 px, 60.000000 Hz, Scale: 3.000000`, `sm.puri.OSK0.SetVisible` `true/false` OK, `gio launch .../chromium.desktop` `Chrome/156.0.8078.149` CDP OK (`0` `deck` warnings), `s10-bt-health` `healthy` (`exit_code=0`), `@DEFAULT_AUDIO_SINK@` `Volume: 0.59 [MUTED]`, `dmesg -l err,crit,alert,emerg` empty, `systemctl is-system-running == running` (`0` failed units).
+
+
