@@ -18,12 +18,17 @@ OMNIPHA_CHROMIUM_DATA_DIR="${OMNIPHA_CHROMIUM_DATA_DIR:-${XDG_CONFIG_HOME:-$HOME
 export OMNIPHA_CHROMIUM_DATA_DIR
 export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --remote-debugging-port=9222 --user-data-dir=$OMNIPHA_CHROMIUM_DATA_DIR"
 
-# Touch-friendly top chrome and touch events (Phosh/Mobian/postmarketOS pattern).
-export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --top-chrome-touch-ui=enabled --touch-events=enabled"
+# Touch-friendly top chrome, touch events, overscroll/pull-to-refresh,
+# smooth scrolling, and directional touch text selection handles.
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --top-chrome-touch-ui=enabled --touch-events=enabled --overscroll-history-navigation=1 --pull-to-refresh=1 --enable-smooth-scrolling --touch-selection-strategy=direction"
 
-# Avoid blocking on an uninitialized GNOME Keyring modal under passwordless
-# greetd autologin sessions.
-export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --password-store=basic"
+# Zero-copy GPU raster tile uploads on Panfrost + readable minimum font floor
+# (alongside keel scale=3 -> dpr=3) without multiplying devicePixelRatio.
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --enable-zero-copy --blink-settings=textAutosizingEnabled=true,minimumFontSize=12"
+
+# Suppress first-run prompts and avoid blocking on an uninitialized GNOME
+# Keyring modal under passwordless greetd autologin sessions.
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --no-first-run --password-store=basic"
 
 # Cap renderer proliferation across lower-RAM mobile targets without forcing
 # --enable-low-end-device-mode (which degrades tile rasterization to 16-bit).

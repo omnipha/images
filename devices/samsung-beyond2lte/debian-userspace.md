@@ -791,3 +791,25 @@ Verified live on `mb007` (`7.2.0-rc2-g8701d290901f`, `omnipha/linux-samsung-s10-
   - Single-instance launch: `xdg-open http://127.0.0.1:<port>/login` and `omnipha-browser http://127.0.0.1:<port>/check` reused the single `debian` browser process (`1` main browser process, `rc=0`) and opened new tabs inside it.
   - Cookie persistence across quit/restart: set `s10_cdp_session=persist_ok_20261213` on `/login`, verified via CDP `Runtime.evaluate` (`document.cookie`), closed cleanly via CDP `Browser.close` (port `9222` closed), restarted via `gio launch .../chromium.desktop`, and verified `document.cookie` still returned `s10_cdp_session=persist_ok_20261213`.
   - OpenClaw attach-only verification (`user`, uid `10000`): `openclaw browser status` reported `running: true`, `transport: cdp`, `cdpUrl: http://127.0.0.1:9222`; `openclaw browser open https://example.org` opened `https://example.org/` inside `debian`'s live Wayland browser window.
+
+## 67. Mobile Chromium Optimisations & Measurements (`omnipha/images#109`)
+
+- **Measured benchmarks & rejected flags on `mb007` (`7.3.8-g645d36d44f5b`, `DSI-1` `1440x3040@60`, `scale=3`)**:
+  - **Scroll smoothness & zero-copy GPU raster (`rAF` 80-step scroll on `test-bench.html`)**:
+    - Baseline (`One-copy` raster): `avgMs=19.06`, `52.5 fps`, `9` slow frames (`>20 ms`), `PSS=295.8 MB`.
+    - `+ --overscroll-history-navigation=1 --pull-to-refresh=1 --enable-smooth-scrolling --touch-selection-strategy=direction --no-first-run`: `avgMs=18.22`, `54.9 fps`, `5` slow frames, `PSS=298.3 MB`.
+    - `+ --enable-zero-copy` (kept): **`avgMs=17.80`, `56.2 fps`, `4` slow frames, `PSS=296.8 MB`**, `chrome://gpu` `Tile Update Mode: Zero-copy`, `Partial Raster: Enabled`, `Rasterization: Hardware accelerated on all pages`, `0` Panfrost/GPU errors.
+  - **Device scale factor / zoom & text autosizing (dropped `--force-device-scale-factor`, kept `--blink-settings`)**:
+    - `--force-device-scale-factor=2.5` multiplied with `keel`'s Wayland `scale=3` to `dpr=7.5` (`h=676`, `48.3 fps`, `maxMs=150`) — **dropped**.
+    - `--blink-settings=textAutosizingEnabled=true,minimumFontSize=12` (kept): keeps `dpr=3` (`480x1013` logical) while enforcing a `12px` minimum CSS font size floor (`10px`/`11px` test text lifted to `12px`).
+  - **Hardware video decode (`s5p-mfc-dec` `/dev/video3`) — tested and dropped**:
+    - Tested H.264 MP4 (`640x480`) playback with `--enable-features=AcceleratedVideoDecodeLinuxGL,AcceleratedVideoDecodeLinuxZeroCopyGL,V4L2FlatStatefulVideoDecoder`: video played (`playing:640x480`), `/dev/video3` remained unused, `chrome://gpu` `Video Acceleration Information -> Decoding:` stayed empty, and `vaapi_wrapper.cc` logged `vaInitialize failed: unknown libva error` (`--ignore-gpu-blocklist` also triggered `vkCreateInstance() failed: -9` Vulkan-on-Wayland errors). Dropped all V4L2/blocklist overrides.
+  - **Recommended policy (`PromotionalTabsEnabled` dropped as deprecated)**:
+    - Kept `BookmarkBarEnabled: false`, `BrowserSignin: 0`, `DefaultBrowserSettingEnabled: false`, `DownloadDirectory: "${user_home}/Downloads"`, `HighEfficiencyModeEnabled: true`, `SyncDisabled: true` in `/etc/chromium/policies/recommended/50-omnipha-mobile.json`.
+- **Live verification on `mb007` (`7.3.8-g645d36d44f5b`)**:
+  - `chrome://policy`: all `6` policies `Recommended` `OK` (`0` errors, `0` deprecated).
+  - `chrome://settings/performance`: Memory Saver (`HighEfficiencyModeEnabled: true`) active.
+  - Download path: clicking `<a download="s10-dl-test.txt">` saved `s10-download-dir-ok` to `/home/debian/Downloads/s10-dl-test.txt`.
+  - First-run/prompts: `omnipha-browser --temp-profile` opened cleanly with `0` welcome/promo/default-browser/sync/keyring modals.
+  - `uinput` touchscreen (`1440x3040` virtual device) + `rudder` OSK in forms: tapping `<input type="text">` and `<input type="email">` focused each field and toggled `sm.puri.OSK0.Visible` `false -> true`; touch swipe scrolled `window.scrollY` to `1505.33`.
+  - Live `chromium` footprint: `12` processes, `PSS=520.0 MB` (`RSS=1220.0 MB`), `systemctl is-system-running == running` (`0` failed units), `dmesg -l err,crit,alert,emerg` empty, `@DEFAULT_AUDIO_SINK@` `Volume: 0.59 [MUTED]`.
