@@ -1,0 +1,18 @@
+#!/bin/sh
+# Mobile launcher wrapper for Chromium on the deck/keel/rudder stack.
+# Wayland, IME (text-input-v3), touch UI, password-store, and process limits
+# come from /etc/chromium.d/60-omnipha-mobile via /usr/bin/chromium.
+# This wrapper adds a quoted mobile User-Agent string (matching the
+# mobile-config-firefox convention of keeping Linux/<arch> + Mobile token)
+# so /usr/bin/chromium's unquoted $CHROMIUM_FLAGS expansion cannot word-split it.
+set -eu
+
+ARCH=$(uname -m)
+CHROME_MAJOR=$(dpkg-query -W -f='${Version}' chromium 2>/dev/null | sed 's/^\([0-9]*\).*/\1/' || true)
+case "$CHROME_MAJOR" in
+    ''|*[!0-9]*) CHROME_MAJOR=156 ;;
+esac
+
+UA="Mozilla/5.0 (X11; Linux ${ARCH}; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${CHROME_MAJOR}.0.0.0 Mobile Safari/537.36"
+
+exec /usr/bin/chromium --user-agent="$UA" "$@"

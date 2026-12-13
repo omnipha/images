@@ -158,3 +158,21 @@ Before a future bare-metal boot test can be attempted:
 ```sh
 sudo bootctl set-oneshot debian-s10.conf
 ```
+
+## 7. Bare-metal `console-ui` & Default Browser (`chromium`)
+
+On bare-metal Debian `trixie` (`mb007`, `debian-s10.conf`), the shared
+[../../profiles/console-ui/README.md](../../profiles/console-ui/README.md)
+setup installs `chromium` (`156.0.8078.149-1~deb13u1`, keeping
+`epiphany-browser` `48.5-0+deb13u1` as fallback) with native Wayland +
+`zwp_text_input_v3` OSK flags, touch top-chrome, keyring-free autologin
+(`--password-store=basic`), `--renderer-process-limit=3 --process-per-site`,
+`BookmarkBarEnabled: false`, mobile User-Agent (`omnipha-browser`), and
+`http`/`https`/`text/html`/`application/xhtml+xml` -> `chromium.desktop`.
+
+Measured on `mb007` (`7.3.8-g7a8c815a42e0`, `DSI-1` `1440x3040@60`,
+`Scale: 3.000000`; see [debian-userspace.md](debian-userspace.md) §64):
+
+- `xdg-open https://example.org` rendered `Example Domain` natively on Wayland (`0` X11 windows, `0` keyring prompts, `W=532 H=973 DPR=3`).
+- Touch tap in `<input>` and omnibox opened `rudder` (`sm.puri.OSK0.Visible = true`) and delivered key taps; touch swipe scrolled cleanly; 2-tab switch worked.
+- 60 s live run (`2` tabs): survived `60 s` cleanly (`12` processes, `PSS 453.5 -> 452.7 MB`, `RSS sum 1118.6 -> 1119.6 MB`).
