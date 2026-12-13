@@ -165,10 +165,20 @@ On bare-metal Debian `trixie` (`mb007`, `debian-s10.conf`), the shared
 [../../profiles/console-ui/README.md](../../profiles/console-ui/README.md)
 setup installs `chromium` (`156.0.8078.149-1~deb13u1`, sole browser with no
 fallback browser; `epiphany-browser` purged) with native Wayland +
-`zwp_text_input_v3` OSK flags, touch top-chrome, keyring-free autologin
-(`--password-store=basic`), `--renderer-process-limit=3 --process-per-site`,
-`BookmarkBarEnabled: false`, mobile User-Agent (`omnipha-browser`), and
+`zwp_text_input_v3` OSK flags, always-on loopback CDP
+(`--remote-debugging-port=9222` on `127.0.0.1` only with explicit
+`--user-data-dir=~/.config/chromium-omnipha` and single-instance tab reuse),
+touch top-chrome, keyring-free autologin (`--password-store=basic`),
+`--renderer-process-limit=3 --process-per-site`, `BookmarkBarEnabled: false`,
+mobile User-Agent (`omnipha-browser`), and
 `http`/`https`/`text/html`/`application/xhtml+xml` -> `chromium.desktop`.
+
+On `mb007`, `greetd` runs the Wayland session as `debian` (uid `1000`), while
+OpenClaw runs as `user` (uid `10000`) and attaches to `127.0.0.1:9222` via
+`attachOnly: true` (`cdpUrl: http://127.0.0.1:9222`) over the shared profile
+seeded from `/home/user/.config/chromium` (preserving existing profile data on
+disk). Note: loopback CDP has no per-user authentication, so any local account
+can control the browser via `127.0.0.1:9222`.
 
 Measured on `mb007` (`7.3.8-g7a8c815a42e0`, `DSI-1` `1440x3040@60`,
 `Scale: 3.000000`; see [debian-userspace.md](debian-userspace.md) §64):
