@@ -3,10 +3,40 @@
 
 from __future__ import annotations
 
+import atexit
 import importlib.machinery
 import importlib.util
+import os
 from pathlib import Path
+import shutil
+import subprocess
 import unittest
+
+# Isolate the GTK/Adwaita test run from any ambient headless session bus
+# (e.g. user@10000) so it does not trigger host portal/AT-SPI activation.
+os.environ.setdefault("NO_AT_BRIDGE", "1")
+if shutil.which("dbus-daemon"):
+    _dbus_proc = subprocess.Popen(
+        ["dbus-daemon", "--session", "--nofork", "--nopidfile", "--print-address=1"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+    )
+    assert _dbus_proc.stdout is not None
+    _dbus_addr = _dbus_proc.stdout.readline().strip()
+    if _dbus_addr:
+        os.environ["DBUS_SESSION_BUS_ADDRESS"] = _dbus_addr
+
+    def _stop_dbus() -> None:
+        if _dbus_proc.poll() is None:
+            _dbus_proc.terminate()
+            try:
+                _dbus_proc.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                _dbus_proc.kill()
+                _dbus_proc.wait()
+
+    atexit.register(_stop_dbus)
 
 CHOOSER_PATH = Path(__file__).resolve().parent / "beyond2lte-screencast-chooser"
 

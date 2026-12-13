@@ -20,5 +20,5 @@ display label, or Cancel control.
 ```sh
 sudo install -D -m 0755 beyond2lte-screencast-chooser /usr/local/libexec/beyond2lte-screencast-chooser
 sudo install -D -m 0644 xdg-desktop-portal-wlr.conf /etc/xdg/xdg-desktop-portal-wlr/config
-xvfb-run -a dbus-run-session -- python3 test-beyond2lte-screencast-chooser -v
+xvfb-run -a python3 test-beyond2lte-screencast-chooser -v
 ```
