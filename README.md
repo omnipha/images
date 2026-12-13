@@ -3,7 +3,7 @@
 > [!IMPORTANT]
 > **This repository is obsolete and being phased out.** Its reusable contents need to be reviewed and moved to the project or device repository that owns them, and the move needs to be verified there. Do not add new work here.
 >
-> Current inventory: the shared Chromium setup moved to [`omnipha/deck` (`contrib/console-ui/`)](https://github.com/omnipha/deck/tree/main/contrib/console-ui) ([deck#61](https://github.com/omnipha/deck/issues/61), [PR #62](https://github.com/omnipha/deck/pull/62)); [`profiles/console-ui/`](profiles/console-ui/README.md) now holds a pointer there. The S10+ configuration and evidence in [`devices/samsung-beyond2lte/`](devices/samsung-beyond2lte/README.md) and the other device definitions are tracked in [images#121](https://github.com/omnipha/images/issues/121). Do not delete the repository until all transfers are verified.
+> Current inventory: the shared Chromium setup moved to [`omnipha/deck` (`contrib/console-ui/`)](https://github.com/omnipha/deck/tree/main/contrib/console-ui) ([deck#61](https://github.com/omnipha/deck/issues/61), [PR #62](https://github.com/omnipha/deck/pull/62)); [`profiles/console-ui/`](profiles/console-ui/README.md) now holds a pointer there. The S10+ configuration and evidence moved to [`omnipha/linux-samsung-s10-exynos9820`](https://github.com/omnipha/linux-samsung-s10-exynos9820/tree/main/Documentation/beyond2lte/debian) ([PR #389](https://github.com/omnipha/linux-samsung-s10-exynos9820/pull/389)) and [`omnipha/deck`](https://github.com/omnipha/deck/blob/main/data/gmobile/display-panels/samsung,beyond2lte.json) ([PR #63](https://github.com/omnipha/deck/pull/63)); [`devices/samsung-beyond2lte/`](devices/samsung-beyond2lte/README.md) now holds a pointer there. Remaining items are tracked in [images#121](https://github.com/omnipha/images/issues/121). Do not delete the repository until all transfers are verified.
 
 Experimental image definitions for Omnipha devices. Each device folder
 specifies an intended kernel source, `ports` packages and profile. **There are
@@ -47,9 +47,9 @@ All remain `unreleased` in `ports`. Builder's noninteractive CI mode is still bl
 (see [builder#1](https://github.com/omnipha/builder/issues/1)). A green
 "Validate image definitions" workflow does **not** make an image.
 
-For local experimental userspace bring-up (not a builder CI build or flashable
-release artifact), see
-[samsung-beyond2lte Debian trixie nspawn guide](devices/samsung-beyond2lte/README.md).
+For local experimental userspace bring-up on Galaxy S10+ (moved to
+`omnipha/linux-samsung-s10-exynos9820` and `omnipha/deck`), see
+[devices/samsung-beyond2lte/README.md](devices/samsung-beyond2lte/README.md).
 
 ## License
 MIT for build definitions; future produced images may combine GPL and device firmware obtained
