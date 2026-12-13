@@ -33,3 +33,7 @@ export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --no-first-run --password-store=basic"
 # Cap renderer proliferation across lower-RAM mobile targets without forcing
 # --enable-low-end-device-mode (which degrades tile rasterization to 16-bit).
 export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --renderer-process-limit=3 --process-per-site"
+
+# Route WebRTC camera enumeration/capture through PipeWire + libcamera SoftISP
+# rather than raw V4L2 Bayer capture nodes (disabled by default in Chromium 156).
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --enable-features=WebRtcPipeWireCamera"

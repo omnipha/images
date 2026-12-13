@@ -18,6 +18,7 @@ fallback browser), then apply this shared setup.
   - Zero-copy Panfrost GPU tile rasterization (`--enable-zero-copy`) and readable font floor (`--blink-settings=textAutosizingEnabled=true,minimumFontSize=12`, alongside compositor `scale=3` -> `dpr=3`; `--force-device-scale-factor` and V4L2 decode flags were tested and dropped).
   - `--no-first-run --password-store=basic` so passwordless `greetd` autologin sessions start with no first-run modal or GNOME Keyring prompt.
   - `--renderer-process-limit=3 --process-per-site` to bound multi-tab RAM usage across lower-memory mobile devices without `--enable-low-end-device-mode` (which degrades tile rasterization to 16-bit banding).
+  - `--enable-features=WebRtcPipeWireCamera` to expose PipeWire + `libcamera` SoftISP cameras to WebRTC `getUserMedia()` instead of raw V4L2 Bayer capture nodes (disabled by default in Chromium 156).
 - [chromium/50-omnipha-mobile.json](chromium/50-omnipha-mobile.json) -> `/etc/chromium/policies/recommended/50-omnipha-mobile.json`:
   - Sets `BookmarkBarEnabled: false` (reclaims vertical height), `HighEfficiencyModeEnabled: true` (Memory Saver tab discarding under pressure), `DownloadDirectory: "${user_home}/Downloads"`, `DefaultBrowserSettingEnabled: false`, `BrowserSignin: 0`, and `SyncDisabled: true` (suppresses default-browser, sign-in, and sync prompts; all `Recommended` so user-overridable).
 - [chromium/omnipha-browser](chromium/omnipha-browser) -> `/usr/local/bin/omnipha-browser`:

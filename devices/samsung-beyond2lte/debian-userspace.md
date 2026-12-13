@@ -872,5 +872,18 @@ Verified live on `mb007` (`7.2.0-rc2-g8701d290901f`, `omnipha/linux-samsung-s10-
   - Direct `/usr/lib/chromium/chromium --user-data-dir=/tmp/test-raw-cr2 --no-first-run --ozone-platform=wayland about:blank`: `0` `Could not find application for app-id 'chromium-browser'` entries in `deck.service` (down from `3` before the change).
   - Dock launch (`gio launch /usr/local/share/applications/chromium.desktop about:blank`): `Chrome/156.0.8078.149` CDP JSON OK on `127.0.0.1:9222`, `0` `deck.service` warnings, `mobi.phosh.shell favorites` `['org.gnome.Calls.desktop', 'sm.puri.Chatty.desktop', 'me.gapixels.Megapixels.desktop', 'org.gnome.Console.desktop', 'org.gnome.Settings.desktop', 'org.gnome.Nautilus.desktop', 'chromium.desktop']`.
 
+## 72. `deck` Lowercase `.desktop` Fallback & Chromium `WebRtcPipeWireCamera`
+
+- **Root cause observed on `mb007` (`7.3.8-geb852d9537ba`)**:
+  - After `StartupWMClass=chromium-browser` in `chromium.desktop` (§71), Wayland launches reporting capitalized `app-id 'Chromium'` no longer fell back via `StartupWMClass=chromium` in `deck`'s `phosh_get_desktop_app_info_for_app_id()` (`src/util.c`), because it computed `lowercase = "chromium"` and checked `StartupWMClass`/`Exec` without calling `g_desktop_app_info_new("chromium.desktop")`, emitting `3` `Could not find application for app-id 'Chromium'` messages per window.
+  - Debian `trixie` Chromium `156.0.8078.149` disables `WebRtcPipeWireCamera` by default, leaving `navigator.mediaDevices.enumerateDevices()` with `0` `videoinput` devices because `/dev/video0..4` expose raw `GRBG10` Bayer formats rather than processed YUV/RGB frames.
+- **Changes**:
+  - `omnipha/deck` (`src/util.c`, `tests/test-util.c`, `tests/system/share/applications/demo-lowercase.desktop`, `DOWNSTREAM.md`): added `find_desktop_app_info()` and `g_desktop_app_info_new("<lowercase>.desktop")` lookup after computing `lowercase` in `phosh_get_desktop_app_info_for_app_id()`, plus `/phosh/util/desktop-app-info-lowercase` unit test (`63/63 OK` under `xvfb-run`; installed to `/usr/local`).
+  - Updated [../../profiles/console-ui/chromium/60-omnipha-mobile](../../profiles/console-ui/chromium/60-omnipha-mobile) and [../../profiles/console-ui/README.md](../../profiles/console-ui/README.md) to pass `--enable-features=WebRtcPipeWireCamera`, and ran `sudo ./profiles/console-ui/install-console-ui-browser`.
+- **Measured on `mb007` (`7.3.8-geb852d9537ba`)**:
+  - After `sudo systemctl restart greetd` and launching `gio launch /usr/local/share/applications/chromium.desktop about:blank`: `Chrome/156.0.8078.149` CDP OK on `127.0.0.1:9222`, `0` `Could not find application for app-id` entries in `deck.service`.
+  - Via CDP on a loopback secure context (`http://127.0.0.1:<port>/`, camera permission granted): `navigator.mediaDevices.enumerateDevices()` returned all `5` `libcamera` SoftISP PipeWire cameras (`Rear Camera (Main)`, `Rear Camera (Ultrawide)`, `Front Camera`, `Rear Camera (Telephoto)`, `Front Camera (Secondary)`), and `getUserMedia({video: true})` streamed `Rear Camera (Main)` at `480x640`, `30 fps`.
+  - System health: `systemctl is-system-running == running`, `0` failed units (`system`, `user@1000`, `user@10000`), `@DEFAULT_AUDIO_SINK@` `Volume: 0.59 [MUTED]`, `journalctl -b -p err` empty (`system` and `user@1000`), `dmesg -l err,crit,alert,emerg` empty.
+
 
 
