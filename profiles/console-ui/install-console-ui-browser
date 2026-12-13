@@ -1,7 +1,8 @@
 #!/bin/sh
 # Install the shared console-ui mobile Chromium configuration for any device
-# using the deck/keel/rudder stack (omnipha/images#106).
+# using the deck/keel/rudder stack (omnipha/images#106, #109).
 set -eu
+umask 022
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 

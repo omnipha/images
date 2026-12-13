@@ -765,3 +765,13 @@ Verified live on `mb007` (`7.2.0-rc2-g8701d290901f`, `omnipha/linux-samsung-s10-
   - `xdg-open https://example.org` + second tab (`file:///tmp/test-page.html`) launched natively on Wayland (`0` X11 Chromium windows, `0` ANGLE/EGL errors, `0` keyring modals), rendering `Example Domain` and `W=532 H=973 DPR=3` with `Linux aarch64; Mobile` UA.
   - Real `uinput` touchscreen (`s10-test-touch`) + `grim` panel captures: tapping `<input>` and omnibox opened `rudder` (`sm.puri.OSK0.Visible = true`) and delivered key taps into `<input>`, swiping scrolled cleanly, and switching between both tabs worked.
   - 60 s live soak (`2` tabs): survived `60 s` (`12` processes, `PSS 453.5 -> 452.7 MB`, `RSS sum 1118.6 -> 1119.6 MB`), `@DEFAULT_AUDIO_SINK@` remained `Volume: 0.59 [MUTED]`, `systemctl is-system-running == running` (`0` failed units), `dmesg -l err,crit,alert,emerg` empty.
+
+## 65. Remove Epiphany Fallback Browser (`omnipha/images#109`)
+
+- **Changes**:
+  - Removed `epiphany-browser` from [../../profiles/console-ui/packages.txt](../../profiles/console-ui/packages.txt), [../../profiles/console-ui/README.md](../../profiles/console-ui/README.md), [../../README.md](../../README.md), and [README.md](README.md) §7 so `chromium` is the sole browser on `console-ui` with no fallback browser.
+  - Set `umask 022` in [../../profiles/console-ui/install-console-ui-browser](../../profiles/console-ui/install-console-ui-browser) so `update-desktop-database` creates world-readable `/usr/local/share/applications/mimeinfo.cache` (`0644`).
+- **Measured on `mb007` (`7.3.8-g645d36d44f5b`)**:
+  - `sudo apt-get purge -y epiphany-browser epiphany-browser-data` + `sudo apt-get autoremove -y` removed `epiphany-browser` (`48.5-0+deb13u1`), `epiphany-browser-data`, `libgranite-7-7`, and `libgranite-7-common`; `dpkg -l '*epiphany*'` reports no installed packages, `/usr/share/applications/org.gnome.Epiphany.desktop` is absent, and `which epiphany` returns non-zero.
+  - `x-www-browser` and `gnome-www-browser` alternatives resolve automatically to `/usr/bin/chromium`.
+  - `xdg-mime query default` for `x-scheme-handler/http`, `x-scheme-handler/https`, `text/html`, and `application/xhtml+xml` all return `chromium.desktop`; `gsettings get mobi.phosh.shell favorites` (`debian` session) contains `chromium.desktop` with no Epiphany entry.
