@@ -168,10 +168,15 @@ fallback browser; `epiphany-browser` purged) with native Wayland +
 `zwp_text_input_v3` OSK flags, always-on loopback CDP
 (`--remote-debugging-port=9222` on `127.0.0.1` only with explicit
 `--user-data-dir=~/.config/chromium-omnipha` and single-instance tab reuse),
-touch top-chrome, keyring-free autologin (`--password-store=basic`),
-`--renderer-process-limit=3 --process-per-site`, `BookmarkBarEnabled: false`,
-mobile User-Agent (`omnipha-browser`), and
-`http`/`https`/`text/html`/`application/xhtml+xml` -> `chromium.desktop`.
+touch top-chrome, overscroll navigation / pull-to-refresh / smooth scrolling,
+zero-copy GPU tile rasterization (`--enable-zero-copy`), readable minimum font
+floor (`--blink-settings=textAutosizingEnabled=true,minimumFontSize=12`),
+first-run/keyring-free autologin (`--no-first-run --password-store=basic`),
+`--renderer-process-limit=3 --process-per-site`, recommended policies
+(`BookmarkBarEnabled: false`, `HighEfficiencyModeEnabled: true`,
+`DownloadDirectory: ${user_home}/Downloads`, `DefaultBrowserSettingEnabled: false`,
+`BrowserSignin: 0`, `SyncDisabled: true`), mobile User-Agent (`omnipha-browser`),
+and `http`/`https`/`text/html`/`application/xhtml+xml` -> `chromium.desktop`.
 
 On `mb007`, `greetd` runs the Wayland session as `debian` (uid `1000`), while
 OpenClaw runs as `user` (uid `10000`) and attaches to `127.0.0.1:9222` via
