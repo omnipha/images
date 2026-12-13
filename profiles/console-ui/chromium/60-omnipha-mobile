@@ -10,6 +10,14 @@ if [ -n "${WAYLAND_DISPLAY:-}" ]; then
     export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --ozone-platform=wayland --enable-wayland-ime --wayland-text-input-version=3"
 fi
 
+# Always enable loopback-only CDP on port 9222 with an explicit non-default
+# user-data-dir (Chromium 136+ ignores --remote-debugging-port on the default
+# ~/.config/chromium directory). --remote-debugging-address stays unset so
+# DevTools binds only to 127.0.0.1.
+OMNIPHA_CHROMIUM_DATA_DIR="${OMNIPHA_CHROMIUM_DATA_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/chromium-omnipha}"
+export OMNIPHA_CHROMIUM_DATA_DIR
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --remote-debugging-port=9222 --user-data-dir=$OMNIPHA_CHROMIUM_DATA_DIR"
+
 # Touch-friendly top chrome and touch events (Phosh/Mobian/postmarketOS pattern).
 export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --top-chrome-touch-ui=enabled --touch-events=enabled"
 
