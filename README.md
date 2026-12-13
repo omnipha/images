@@ -3,7 +3,7 @@
 > [!IMPORTANT]
 > **This repository is obsolete and being phased out.** Its reusable contents need to be reviewed and moved to the project or device repository that owns them, and the move needs to be verified there. Do not add new work here.
 >
-> Current inventory: the shared Chromium setup is moving to [deck#61](https://github.com/omnipha/deck/issues/61). Until that move completes, the working configuration stays in [`profiles/console-ui/`](profiles/console-ui/README.md). The S10+ configuration and evidence in [`devices/samsung-beyond2lte/`](devices/samsung-beyond2lte/README.md) and the other device definitions still need an inventory and a confirmed destination. Do not delete the repository until those transfers are verified.
+> Current inventory: the shared Chromium setup moved to [`omnipha/deck` (`contrib/console-ui/`)](https://github.com/omnipha/deck/tree/main/contrib/console-ui) ([deck#61](https://github.com/omnipha/deck/issues/61), [PR #62](https://github.com/omnipha/deck/pull/62)); [`profiles/console-ui/`](profiles/console-ui/README.md) now holds a pointer there. The S10+ configuration and evidence in [`devices/samsung-beyond2lte/`](devices/samsung-beyond2lte/README.md) and the other device definitions are tracked in [images#121](https://github.com/omnipha/images/issues/121). Do not delete the repository until all transfers are verified.
 
 Experimental image definitions for Omnipha devices. Each device folder
 specifies an intended kernel source, `ports` packages and profile. **There are
@@ -28,7 +28,7 @@ These are the sources for future mobile interface work. Existing device records 
 
 - `server` — headless: sshd (key-only), no lockscreen, no UI. Minimal attack surface.
 - `agent-host` — server + container runtime + Node/Python toolchains (Claude Code, Codex, OpenClaw, Hermes ready)
-- `console-ui` — server + console UI on the phone display. UI stack is deck, keel and rudder only (no upstream phosh, phoc, stevia, squeekboard). Weston remains a separate fallback where a device record says so. Recorded Phosh results are upstream software, not this stack. Shared browser configuration: [profiles/console-ui](profiles/console-ui/README.md) (`chromium` sole browser, no fallback).
+- `console-ui` — server + console UI on the phone display. UI stack is deck, keel and rudder only (no upstream phosh, phoc, stevia, squeekboard). Weston remains a separate fallback where a device record says so. Recorded Phosh results are upstream software, not this stack. Shared browser configuration: [`omnipha/deck` (`contrib/console-ui/`)](https://github.com/omnipha/deck/tree/main/contrib/console-ui) (`chromium` sole browser, no fallback; moved from [profiles/console-ui](profiles/console-ui/README.md)).
 
 ## Releases and provenance
 
