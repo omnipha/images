@@ -885,5 +885,19 @@ Verified live on `mb007` (`7.2.0-rc2-g8701d290901f`, `omnipha/linux-samsung-s10-
   - Via CDP on a loopback secure context (`http://127.0.0.1:<port>/`, camera permission granted): `navigator.mediaDevices.enumerateDevices()` returned all `5` `libcamera` SoftISP PipeWire cameras (`Rear Camera (Main)`, `Rear Camera (Ultrawide)`, `Front Camera`, `Rear Camera (Telephoto)`, `Front Camera (Secondary)`), and `getUserMedia({video: true})` streamed `Rear Camera (Main)` at `480x640`, `30 fps`.
   - System health: `systemctl is-system-running == running`, `0` failed units (`system`, `user@1000`, `user@10000`), `@DEFAULT_AUDIO_SINK@` `Volume: 0.59 [MUTED]`, `journalctl -b -p err` empty (`system` and `user@1000`), `dmesg -l err,crit,alert,emerg` empty.
 
+## 73. `libcamera` SoftISP `SystemHeap | UDmaBuf` (No `CmaHeap`) & Nautilus `inode/directory` Default
+
+- **Root causes observed on `mb007` (`7.3.8-geb852d9537ba`)**:
+  - `libcamera` `SoftwareIsp::SoftwareIsp()` (`src/libcamera/software_isp/software_isp.cpp`) initialized `dmaHeap_` with `CmaHeap | SystemHeap | UDmaBuf`. Because `/dev/dma_heap/reserved` (`0600 root:root`) comes first when accessible (e.g., `root` `cam`), SoftISP output frames (`4604x3456-ABGR8888` = `63.6 MiB`/frame on `s5k3p9`) exhausted the `192 MiB` CMA pool needed by `exynos9820-csis` raw V4L2 capture (`cam_errs=116/145` during `#44` baseline soak).
+  - `/etc/xdg/mimeapps.list` (`kiosk-session/mimeapps.list`) omitted `inode/directory=org.gnome.Nautilus.desktop`, allowing `io.bassi.Amberol.desktop` (which also advertises `inode/directory`) to contend for directory opens.
+- **Changes**:
+  - Updated [libcamera/libcamera-exynos9820-beyond2lte.patch](libcamera/libcamera-exynos9820-beyond2lte.patch) and [libcamera/README.md](libcamera/README.md) to drop `CmaHeap` in `SoftwareIsp::SoftwareIsp()` (`SystemHeap | UDmaBuf` only), and installed the rebuilt `libcamera` to `/usr/local`.
+  - Updated [kiosk-session/mimeapps.list](kiosk-session/mimeapps.list) and `/etc/xdg/mimeapps.list` with `inode/directory=org.gnome.Nautilus.desktop`.
+- **Measured on `mb007` (`7.3.8-ga1d739876e72`)**:
+  - `sudo cam -c 1..5 -C2`: `5/5` cameras captured cleanly (`4028x3024`, `4604x3456`, `3644x2736`, `4028x3024`, `3100x2326` `ABGR8888`).
+  - `snapshot` (`48.0.1`) opened `org.freedesktop.portal.Camera:OpenPipeWireRemote` cleanly; Chromium (`156.0.8078.149`, CDP) enumerated all `5` PipeWire cameras and streamed `Rear Camera (Main)` at `640x480@30` via `getUserMedia`.
+  - `1829.2 s` `#44` combined soak: `107/107` `cam -c <1..5> -C2` captures (`0` errors, `ISPPRE off-0`), `0` bad `dmesg` lines, `tainted=4100->4100`.
+  - `gio mime inode/directory` for `debian`: `org.gnome.Nautilus.desktop`.
+
 
 

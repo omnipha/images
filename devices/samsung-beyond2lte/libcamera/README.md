@@ -14,6 +14,8 @@ Debian `trixie` packages `libcamera` `0.4.0-7` (`LGPL-2.1-or-later`). The upstre
      - Adds `CameraSensorHelperS5kCis` (`blackLevel_ = 4096` for 10-bit black pedestal `64`, `AnalogueGainLinear{ 1, 0, 0, 32 }` matching `S5K_GAIN_MIN = 0x20` `1.0x` in `s5k-cis.c`) and registers all five `s5k-cis` sensors (`s5k2l4`, `s5k3j1`, `s5k3m3`, `s5k3p9`, `s5k4ha`).
    - **`src/libcamera/sensor/camera_sensor_properties.cpp`**:
      - Adds `unitCellSize` and `sensorDelays` (`{ 2, 2, 2, 2 }`) for `s5k2l4`, `s5k3j1`, `s5k3m3`, `s5k3p9`, and `s5k4ha`.
+   - **`src/libcamera/software_isp/software_isp.cpp`**:
+     - Removes `DmaBufAllocator::DmaBufAllocatorFlag::CmaHeap` from `SoftwareIsp::SoftwareIsp()` (`SystemHeap | UDmaBuf` only) so SoftISP processed output buffers allocate from `/dev/dma_heap/system` or `/dev/udmabuf` rather than exhausting the `192 MiB` CMA pool (`/dev/dma_heap/reserved`) needed by `exynos9820-csis` raw V4L2 buffers (e.g., `4604x3456-ABGR8888` `63.6 MiB`/frame on `s5k3p9`).
 3. **`s5k-simple-ipa.yaml`**:
    - Baseline SoftISP IPA tuning file (`BlackLevel`, `Awb`, `Lut`, `Agc`, matching `uncalibrated.yaml`) installed as `s5k2l4.yaml`, `s5k3j1.yaml`, `s5k3m3.yaml`, `s5k3p9.yaml`, and `s5k4ha.yaml` under `/usr/local/share/libcamera/ipa/simple/` so `IPAProxy` does not emit `Configuration file '<sensor>.yaml' not found` warnings.
 4. **`52-beyond2lte-camera.conf`**:
