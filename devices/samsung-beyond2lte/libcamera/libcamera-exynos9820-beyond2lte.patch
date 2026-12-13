@@ -1,6 +1,6 @@
 diff -ruN a/src/ipa/libipa/camera_sensor_helper.cpp b/src/ipa/libipa/camera_sensor_helper.cpp
 --- a/src/ipa/libipa/camera_sensor_helper.cpp	2024-12-23 20:18:23.000000000 +0000
-+++ b/src/ipa/libipa/camera_sensor_helper.cpp	2026-12-11 09:58:18.237751358 +0000
++++ b/src/ipa/libipa/camera_sensor_helper.cpp	2026-12-13 20:11:39.711332651 +0000
 @@ -745,6 +745,29 @@
  };
  REGISTER_CAMERA_SENSOR_HELPER("ov13858", CameraSensorHelperOv13858)
@@ -32,8 +32,8 @@ diff -ruN a/src/ipa/libipa/camera_sensor_helper.cpp b/src/ipa/libipa/camera_sens
  
  } /* namespace ipa */
 diff -ruN a/src/libcamera/pipeline/simple/simple.cpp b/src/libcamera/pipeline/simple/simple.cpp
---- a/src/libcamera/pipeline/simple/simple.cpp	2024-12-23 20:18:23.000000000 +0000
-+++ b/src/libcamera/pipeline/simple/simple.cpp	2026-12-11 09:52:53.506401178 +0000
+--- a/src/libcamera/pipeline/simple/simple.cpp	2026-12-13 20:11:39.589025810 +0000
++++ b/src/libcamera/pipeline/simple/simple.cpp	2026-12-13 20:11:39.712082152 +0000
 @@ -200,6 +200,7 @@
  
  static const SimplePipelineInfo supportedDevices[] = {
@@ -44,7 +44,7 @@ diff -ruN a/src/libcamera/pipeline/simple/simple.cpp b/src/libcamera/pipeline/si
  	{ "j721e-csi2rx", {}, true },
 diff -ruN a/src/libcamera/sensor/camera_sensor_properties.cpp b/src/libcamera/sensor/camera_sensor_properties.cpp
 --- a/src/libcamera/sensor/camera_sensor_properties.cpp	2024-12-23 20:18:23.000000000 +0000
-+++ b/src/libcamera/sensor/camera_sensor_properties.cpp	2026-12-11 09:57:48.949776298 +0000
++++ b/src/libcamera/sensor/camera_sensor_properties.cpp	2026-12-13 20:11:39.712518076 +0000
 @@ -451,6 +451,56 @@
  			},
  			.sensorDelays = { },
@@ -102,3 +102,16 @@ diff -ruN a/src/libcamera/sensor/camera_sensor_properties.cpp b/src/libcamera/se
  	};
  
  	const auto it = sensorProps.find(sensor);
+diff -ruN a/src/libcamera/software_isp/software_isp.cpp b/src/libcamera/software_isp/software_isp.cpp
+--- a/src/libcamera/software_isp/software_isp.cpp	2026-12-13 20:11:39.589277580 +0000
++++ b/src/libcamera/software_isp/software_isp.cpp	2026-12-13 20:12:26.821262443 +0000
+@@ -70,8 +70,7 @@
+  */
+ SoftwareIsp::SoftwareIsp(PipelineHandler *pipe, const CameraSensor *sensor,
+ 			 ControlInfoMap *ipaControls)
+-	: dmaHeap_(DmaBufAllocator::DmaBufAllocatorFlag::CmaHeap |
+-		   DmaBufAllocator::DmaBufAllocatorFlag::SystemHeap |
++	: dmaHeap_(DmaBufAllocator::DmaBufAllocatorFlag::SystemHeap |
+ 		   DmaBufAllocator::DmaBufAllocatorFlag::UDmaBuf)
+ {
+ 	/*
