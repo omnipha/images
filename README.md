@@ -1,5 +1,10 @@
 # omnipha/images
 
+> [!IMPORTANT]
+> **This repository is obsolete and being phased out.** Its reusable contents need to be reviewed and moved to the project or device repository that owns them, and the move needs to be verified there. Do not add new work here.
+>
+> Current inventory: the shared Chromium setup is moving to [deck#61](https://github.com/omnipha/deck/issues/61). Until that move completes, the working configuration stays in [`profiles/console-ui/`](profiles/console-ui/README.md). The S10+ configuration and evidence in [`devices/samsung-beyond2lte/`](devices/samsung-beyond2lte/README.md) and the other device definitions still need an inventory and a confirmed destination. Do not delete the repository until those transfers are verified.
+
 Experimental image definitions for Omnipha devices. Each device folder
 specifies an intended kernel source, `ports` packages and profile. **There are
 no public Omnipha image artifacts yet.** GitHub Actions currently validates
