@@ -159,12 +159,12 @@ Before a future bare-metal boot test can be attempted:
 sudo bootctl set-oneshot debian-s10.conf
 ```
 
-## 7. Bare-metal `console-ui` & Default Browser (`chromium`)
+## 7. Bare-metal `console-ui` & Sole Browser (`chromium`)
 
 On bare-metal Debian `trixie` (`mb007`, `debian-s10.conf`), the shared
 [../../profiles/console-ui/README.md](../../profiles/console-ui/README.md)
-setup installs `chromium` (`156.0.8078.149-1~deb13u1`, keeping
-`epiphany-browser` `48.5-0+deb13u1` as fallback) with native Wayland +
+setup installs `chromium` (`156.0.8078.149-1~deb13u1`, sole browser with no
+fallback browser; `epiphany-browser` purged) with native Wayland +
 `zwp_text_input_v3` OSK flags, touch top-chrome, keyring-free autologin
 (`--password-store=basic`), `--renderer-process-limit=3 --process-per-site`,
 `BookmarkBarEnabled: false`, mobile User-Agent (`omnipha-browser`), and

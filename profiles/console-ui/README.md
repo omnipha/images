@@ -2,14 +2,15 @@
 
 Shared mobile-ready browser configuration for every device running the
 Omnipha `console-ui` stack (`deck` + `keel` + `rudder`), tracked in
-[omnipha/images#106](https://github.com/omnipha/images/issues/106).
+[omnipha/images#106](https://github.com/omnipha/images/issues/106) and
+[omnipha/images#109](https://github.com/omnipha/images/issues/109).
 
 `deck`, `keel`, and `rudder` ship no browser; devices on the `console-ui`
-profile install `chromium` from Debian (`trixie`) alongside `epiphany-browser`
-as a WebKitGTK fallback, then apply this shared setup.
+profile install `chromium` from Debian (`trixie`) as the sole browser (no
+fallback browser), then apply this shared setup.
 
 ## Files
-- [packages.txt](packages.txt) — Debian package list (`chromium`, `epiphany-browser` fallback).
+- [packages.txt](packages.txt) — Debian package list (`chromium` only; no fallback browser).
 - [chromium/60-omnipha-mobile](chromium/60-omnipha-mobile) -> `/etc/chromium.d/60-omnipha-mobile`:
   - Native Wayland + `zwp_text_input_v3` OSK integration when `WAYLAND_DISPLAY` is set (`--ozone-platform=wayland --enable-wayland-ime --wayland-text-input-version=3`).
   - Touch-friendly chrome and touch events (`--top-chrome-touch-ui=enabled --touch-events=enabled`).
