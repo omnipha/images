@@ -813,3 +813,22 @@ Verified live on `mb007` (`7.2.0-rc2-g8701d290901f`, `omnipha/linux-samsung-s10-
   - First-run/prompts: `omnipha-browser --temp-profile` opened cleanly with `0` welcome/promo/default-browser/sync/keyring modals.
   - `uinput` touchscreen (`1440x3040` virtual device) + `rudder` OSK in forms: tapping `<input type="text">` and `<input type="email">` focused each field and toggled `sm.puri.OSK0.Visible` `false -> true`; touch swipe scrolled `window.scrollY` to `1505.33`.
   - Live `chromium` footprint: `12` processes, `PSS=520.0 MB` (`RSS=1220.0 MB`), `systemctl is-system-running == running` (`0` failed units), `dmesg -l err,crit,alert,emerg` empty, `@DEFAULT_AUDIO_SINK@` `Volume: 0.59 [MUTED]`.
+
+## 68. `gsd-power` Ambient-Brightness Conflict Fix (`omnipha/images#113`)
+
+- **Root cause observed on `mb007` (`7.3.8-g645d36d44f5b`)**:
+  - `deck` (`0.59.0`, imported from Phosh `0.59.0`) manages adaptive backlight control in `PhoshBrightnessManager` + `PhoshAutoBrightnessBucket` (`src/ambient.c`, `src/brightness-manager.c`, `src/brightness-settings.c`) using `org.gnome.settings-daemon.plugins.power ambient-enabled`, targeting GNOME 49+ where `gsd-power` no longer drives screen backlights or ambient sensors.
+  - Debian `trixie` ships `gnome-settings-daemon` `48.1-1`, where `gsd-power` still claims `net.hadess.SensorProxy` and runs its legacy ALS renormalization loop on the same `ambient-enabled` key.
+  - Measured before fix at `LightLevel = 43.0..58.0 lux` (dim indoor room): toggling `ambient-enabled` `false -> true` caused `deck` to set `/sys/class/backlight/s10-panel/brightness` to `54` (`21%`, matching `auto-brightness-offset = -0.194`), and within `1 s` `gsd-power` overwrote `s10-panel` back up to `212..252/255` (`83%..99%`) while firing `org.gnome.SettingsDaemon.Power.Screen` `Brightness` `PropertiesChanged`, overriding `deck`'s bucket curve and Quick Settings brightness slider offset.
+- **Changes ([power/](power/))**:
+  - Added [power/gsd-power-no-ambient.c](power/gsd-power-no-ambient.c) (`libbeyond2lte-gsd-no-ambient.so`), [power/test-gsd-power-no-ambient.c](power/test-gsd-power-no-ambient.c), [power/10-beyond2lte-gsd-no-ambient.conf](power/10-beyond2lte-gsd-no-ambient.conf) (`/etc/systemd/user/org.gnome.SettingsDaemon.Power.service.d/10-beyond2lte-no-ambient.conf`, `ConditionUser=!user`), [power/Makefile](power/Makefile), and [power/README.md](power/README.md).
+  - Preloaded solely into `org.gnome.SettingsDaemon.Power.service` so `g_settings_get_boolean(settings, "ambient-enabled")` on `org.gnome.settings-daemon.plugins.power` returns `FALSE` for `gsd-power`, while keeping `idle-dim`, `org.gnome.SettingsDaemon.Power.Screen`, UPower policy, and synchronized `ambient-enabled` toggles across `deck`, `phosh-mobile-settings`, and `gnome-control-center` intact.
+- **Measured on `mb007` (`7.3.8-g645d36d44f5b`)**:
+  - `make -C devices/samsung-beyond2lte/power test`: `PASS: test-gsd-power-no-ambient baseline + suppressed` (verifies `org.gnome.settings-daemon.plugins.power` `ambient-enabled` returns `FALSE` under preload while `idle-dim`, `org.gnome.desktop.interface`, and `org.omnipha.test.power` `ambient-enabled` remain untouched).
+  - `systemd-analyze --user verify org.gnome.SettingsDaemon.Power.service` clean; after `sudo systemctl restart greetd`, `/proc/<gsd-power>/maps` contains `/usr/local/lib/aarch64-linux-gnu/libbeyond2lte-gsd-no-ambient.so`.
+  - Live ALS & slider verification at `LightLevel = 46.0 lux`:
+    - `5/5` 1-second samples (`t=1..5`) held steady at `brightness=54` (`0` overwrites).
+    - `auto-brightness-offset`: `0.0 -> 103` (`40%`, matching `{15, 100, 0.40}` bucket), `0.2 -> 154` (`60%`), `0.0 -> 103` (`40%`).
+    - `PowerSaveMode=3` (`blanked: bl_power=4 brightness=103`) -> `KEY_POWER` `uinput` wake (`woken: bl_power=0 brightness=103`, no jump to `252`).
+    - `ambient-enabled` `false` -> `StepUp` (`40 -> 45`, `brightness=115`) -> `StepDown` (`45 -> 40`) -> `ambient-enabled` `true` (`brightness=103`, held `3 s` later at `103`).
+  - System health: `systemctl is-system-running == running`, `0` failed units (`system`, `user@1000`, `user@10000`), `@DEFAULT_AUDIO_SINK@` `Volume: 0.59 [MUTED]`, `dmesg -l err,crit,alert,emerg` empty, `journalctl -b -p err` empty.
