@@ -860,4 +860,17 @@ Verified live on `mb007` (`7.2.0-rc2-g8701d290901f`, `omnipha/linux-samsung-s10-
   - Synced and verified `deck` (`0598b9f`, PR `#54` installed to `/usr/local/`, `63/63 OK` under `xvfb-run`), `rudder` (`6f6f66b`, `76/76 OK` `--no-suite screenshots`), and `keel` (`6722e52`, `25/25 OK` under `xvfb-run`).
   - `systemd-analyze --user verify gnome-keyring-daemon.service` clean; after `sudo systemctl restart greetd`, `gnome-keyring-daemon.service` stopped ahead of `dbus.service` and restarted cleanly with `0` `journalctl -p err` entries (`system` and `user@1000`), `org.freedesktop.secrets` `Locked=false`, `DSI-1` `1440x3040 px, 60.000000 Hz, Scale: 3.000000`, `sm.puri.OSK0.SetVisible` `true/false` OK, `gio launch .../chromium.desktop` `Chrome/156.0.8078.149` CDP OK (`0` `deck` warnings), `s10-bt-health` `healthy` (`exit_code=0`), `@DEFAULT_AUDIO_SINK@` `Volume: 0.59 [MUTED]`, `dmesg -l err,crit,alert,emerg` empty, `systemctl is-system-running == running` (`0` failed units).
 
+## 71. `chromium.desktop` `StartupWMClass=chromium-browser` Dock/Overview App-ID Matching
+
+- **Root cause observed on `mb007` (`7.3.8-g645d36d44f5b`)**:
+  - Direct `/usr/lib/chromium/chromium --ozone-platform=wayland` invocations (without `CHROME_DESKTOP="chromium.desktop"` exported by `/usr/bin/chromium`) set Wayland `xdg_toplevel.set_app_id("chromium-browser")`.
+  - `/usr/local/share/applications/chromium.desktop` carried `StartupWMClass=chromium`, so `deck`'s `phosh_get_desktop_app_info_for_app_id("chromium-browser")` failed both `g_desktop_app_info_new("chromium-browser.desktop")` and `phosh_app_list_model_lookup_by_startup_wm_class("chromium-browser")`, emitting 3 `Could not find application for app-id 'chromium-browser'` warnings per window and breaking dock/overview app matching.
+- **Changes**:
+  - Updated [../../profiles/console-ui/chromium/chromium.desktop](../../profiles/console-ui/chromium/chromium.desktop) (`StartupWMClass=chromium-browser`) and [../../profiles/console-ui/README.md](../../profiles/console-ui/README.md), and ran `sudo ./profiles/console-ui/install-console-ui-browser`.
+  - `app_id="chromium"` (via `omnipha-browser` / `/usr/bin/chromium`) still matches `chromium.desktop` directly by desktop ID, while `app_id="chromium-browser"` now matches via `StartupWMClass=chromium-browser`.
+- **Measured on `mb007` (`7.3.8-g645d36d44f5b`)**:
+  - Direct `/usr/lib/chromium/chromium --user-data-dir=/tmp/test-raw-cr2 --no-first-run --ozone-platform=wayland about:blank`: `0` `Could not find application for app-id 'chromium-browser'` entries in `deck.service` (down from `3` before the change).
+  - Dock launch (`gio launch /usr/local/share/applications/chromium.desktop about:blank`): `Chrome/156.0.8078.149` CDP JSON OK on `127.0.0.1:9222`, `0` `deck.service` warnings, `mobi.phosh.shell favorites` `['org.gnome.Calls.desktop', 'sm.puri.Chatty.desktop', 'me.gapixels.Megapixels.desktop', 'org.gnome.Console.desktop', 'org.gnome.Settings.desktop', 'org.gnome.Nautilus.desktop', 'chromium.desktop']`.
+
+
 
