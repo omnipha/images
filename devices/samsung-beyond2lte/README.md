@@ -17,3 +17,5 @@
   Moved to [`omnipha/deck`](https://github.com/omnipha/deck/blob/main/data/gmobile/display-panels/samsung,beyond2lte.json) ([PR #63](https://github.com/omnipha/deck/pull/63), commit `a4e6595afdce`).
 - **Shared `console-ui` browser setup**:
   Moved to [`omnipha/deck`](https://github.com/omnipha/deck/tree/main/contrib/console-ui) ([PR #62](https://github.com/omnipha/deck/pull/62), commit `a140ddd5c293`).
+- **Reference `systemd-boot` config (`loader.conf`)**:
+  Tracked in [`loader.conf`](loader.conf) (`timeout 5`, `default pmos-s10-prod-c08cce262.conf`, `console-mode max`; [omnipha/linux-samsung-s10-exynos9820#447](https://github.com/omnipha/linux-samsung-s10-exynos9820/issues/447), [#450](https://github.com/omnipha/linux-samsung-s10-exynos9820/issues/450)). After any ESP reimage, `/boot/loader/loader.conf` on the device must contain `timeout 5` (default boot selection `LoaderEntryDefault=debian-s10.conf` stays in `/boot/ubootefi.var`); apply on the device with `sudo /usr/local/sbin/debian-s10-loader-timeout --timeout 5` from [`tools/s10-debian/loader/`](https://github.com/omnipha/linux-samsung-s10-exynos9820/tree/main/tools/s10-debian/loader).
